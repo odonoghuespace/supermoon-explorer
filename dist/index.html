@@ -6,9 +6,10 @@
   <meta name="theme-color" content="#0c1018">
   <meta name="description" content="Animate the Sun, Earth and Moon during every full Moon from 2000 through 2100, and compare the closest supermoons.">
   <title>Supermoon Explorer · 2000–2100</title>
-  <link rel="stylesheet" href="style.css">
-  <script defer src="events.js"></script>
-  <script defer src="app.js"></script>
+  <link rel="stylesheet" href="style.css?v=2">
+  <script defer src="events.js?v=2"></script>
+  <script defer src="app.js?v=2"></script>
+  <script defer src="comparison.js?v=2"></script>
 </head>
 <body>
   <main class="shell">
@@ -18,21 +19,47 @@
         <h1>Supermoon Explorer</h1>
         <p class="intro">A supermoon happens when the Moon is full near the closest point in its orbit. Pick a date to see the alignment unfold.</p>
       </div>
-      <a class="method-link" href="#method">Data &amp; method</a>
+      <nav class="page-links" aria-label="Explorer sections">
+        <a href="#comparison">Compare events</a>
+        <a class="method-link" href="#method">Data &amp; method</a>
+      </nav>
     </header>
 
     <div class="workspace">
-      <section class="card simulator" aria-labelledby="event-title">
+      <section class="card simulator" id="simulator" aria-labelledby="event-title">
         <header class="event-header">
           <div>
             <p class="eyebrow" id="event-kind"></p>
             <h2 id="event-title"></h2>
           </div>
-          <span class="rank-badge" id="rank-badge"></span>
+          <div class="header-actions">
+            <span class="rank-badge" id="rank-badge"></span>
+            <button type="button" id="pin-event" aria-pressed="false">Pin event</button>
+          </div>
         </header>
+        <div class="view-toolbar">
+          <div class="view-options" role="group" aria-label="Diagram scale">
+            <button type="button" id="diagram-view" aria-pressed="true">Exaggerated</button>
+            <button type="button" id="true-view" aria-pressed="false">True scale</button>
+          </div>
+          <div class="true-controls" id="true-controls" hidden>
+            <label for="extent">Frame</label>
+            <select id="extent">
+              <option value="lunar">Earth–Moon</option>
+              <option value="solar">Sun to Moon</option>
+            </select>
+            <button id="zoom-out" type="button" aria-label="Zoom out" disabled>−</button>
+            <output id="zoom-level" aria-label="Zoom level">1×</output>
+            <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+            <button id="reset-view" type="button" disabled>Reset</button>
+          </div>
+        </div>
         <figure class="diagram">
           <canvas id="orbit" role="img" aria-label="Top-down Sun, Earth and Moon with an exaggerated elliptical lunar orbit."></canvas>
-          <figcaption><span class="legend-line"></span> Lunar orbit exaggerated <span class="legend-dot"></span> Perigee</figcaption>
+          <figcaption>
+            <span id="diagram-caption"><span class="legend-line"></span> Lunar orbit exaggerated <span class="legend-dot"></span> Perigee</span>
+            <span id="true-caption" hidden></span>
+          </figcaption>
         </figure>
         <div class="transport">
           <div class="transport-top">
@@ -76,7 +103,7 @@
           <ol id="ranking-list" class="ranking-list"></ol>
           <footer class="ranking-footer">
             <p id="ranking-count" aria-live="polite"></p>
-            <button type="button" id="more">Show more</button>
+            <button type="button" id="more">Show 100 more</button>
           </footer>
         </section>
 
@@ -91,14 +118,65 @@
       </aside>
     </div>
 
+    <section class="card comparison" id="comparison" aria-labelledby="comparison-title">
+      <header class="comparison-header">
+        <div>
+          <h2 id="comparison-title">Where supermoons occur</h2>
+          <p>Align the orbits at perigee to compare where each Moon was at full phase.</p>
+        </div>
+        <div class="comparison-controls">
+          <label for="event-group">Events</label>
+          <select id="event-group">
+            <option value="selected">Selected event</option>
+            <option value="pinned">Pinned events</option>
+            <option value="year">Selected year</option>
+            <option value="top10">Top 10 supermoons</option>
+            <option value="top100">Top 100 supermoons</option>
+            <option value="years">Custom years</option>
+            <option value="all" selected>All supermoons</option>
+          </select>
+          <div id="year-range" class="year-range" hidden>
+            <label for="from-year">From</label><select id="from-year"></select>
+            <label for="to-year">To</label><select id="to-year"></select>
+          </div>
+          <button type="button" id="clear-pins" hidden>Clear pins</button>
+        </div>
+      </header>
+      <div class="comparison-summary">
+        <span id="group-summary" aria-live="polite"></span>
+        <span class="gradient-key"><span>Earlier</span><span class="gradient-swatch"></span><span>Later</span></span>
+      </div>
+      <div class="comparison-plots">
+        <figure>
+          <h3>Position in the orbit</h3>
+          <canvas id="aligned-orbit" tabindex="0" aria-label="Full Moon positions on a common schematic orbit, aligned with perigee on the right. Use the arrow keys to select an event."></canvas>
+          <figcaption>Each dot marks the Moon at full phase.</figcaption>
+        </figure>
+        <figure>
+          <h3>Position over time</h3>
+          <canvas id="event-history" tabindex="0" aria-label="Full Moon position relative to perigee plotted against date. Use the arrow keys to select an event."></canvas>
+          <figcaption>Negative angles are before perigee. Positive angles are after.</figcaption>
+        </figure>
+      </div>
+      <footer class="comparison-footer">
+        <output id="point-detail"></output>
+        <div class="comparison-nav">
+          <button id="previous-point" type="button">Previous event</button>
+          <button id="next-point" type="button">Next event</button>
+          <a href="#simulator">View in animation</a>
+        </div>
+      </footer>
+    </section>
+
     <details class="method" id="method">
       <summary>What makes a supermoon?</summary>
       <div class="method-body">
         <p>The Moon is full when it lies opposite the Sun in our sky. <strong>Perigee</strong> is the closest point of its oval orbit, and <strong>apogee</strong> is the farthest. When full phase falls near perigee, the smaller distance gives the Moon a larger apparent diameter.</p>
         <p>Here a supermoon is a full Moon in the closest 10% of the distance range between its bracketing perigee and apogee. The cutoff varies by orbit. The ranking uses centre-to-centre distance at the instant of full phase, with the smallest distance first.</p>
-        <p>The diagram enlarges the bodies and stretches the oval to make the geometry legible. It looks down on the ecliptic, so the Moon’s orbital tilt is omitted. Most full moons pass above or below Earth’s shadow.</p>
+        <p><strong>Exaggerated</strong> enlarges the bodies and stretches the oval. <strong>True scale</strong> uses the same kilometres per pixel for sizes and distances in a projection onto the ecliptic. In the Sun-to-Moon frame, Earth and Moon are smaller than a pixel, so a crosshair shows their location. Most full moons pass above or below Earth’s shadow.</p>
+        <p>The comparison plots rotate each event into a common frame with perigee at 0°. Their angles are measured in the ecliptic, in the Moon’s direction of travel. The shared oval is schematic.</p>
         <p>Full phase is the instant the apparent geocentric ecliptic longitudes differ by 180°. Distances and apsides use JPL DE440s. The timeline interpolates daily positions. Future UTC times use the currently known leap-second history.</p>
-        <p class="sources"><a href="https://science.nasa.gov/moon/supermoons/">NASA on supermoons</a><a href="https://ssd.jpl.nasa.gov/planets/eph_export.html">JPL ephemerides</a><a href="https://www.solarsystemscope.com/textures/">Solar System Scope textures (CC BY 4.0)</a></p>
+        <p class="sources"><a href="https://science.nasa.gov/moon/supermoons/">NASA on supermoons</a><a href="https://ssd.jpl.nasa.gov/planets/eph_export.html">JPL ephemerides</a><a href="https://science.nasa.gov/moon/by-the-numbers/">NASA Earth and Moon sizes</a><a href="https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html">NASA Sun size</a><a href="https://www.solarsystemscope.com/textures/">Solar System Scope textures (CC BY 4.0)</a></p>
       </div>
     </details>
   </main>

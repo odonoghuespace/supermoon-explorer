@@ -19,6 +19,7 @@ def build(kernel, output):
     ts = load.timescale()
     earth, moon, sun = (ephemeris[name] for name in ("earth", "moon", "sun"))
     geocentric_moon = moon - earth
+    geocentric_sun = sun - earth
 
     def longitude(body, time):
         return earth.at(time).observe(body).apparent().frame_latlon(ecliptic_frame)[1].degrees
@@ -43,6 +44,12 @@ def build(kernel, output):
 
     reference = longitude(moon, full)
     peri_angle = wrapped(longitude(moon, perigee) - reference)
+    peri_lat, peri_lon, _ = geocentric_moon.at(perigee).frame_latlon(ecliptic_frame)
+    apo_lat, apo_lon, _ = geocentric_moon.at(apogee).frame_latlon(ecliptic_frame)
+    apsides = np.column_stack((
+        wrapped(peri_lon.degrees - reference), peri_lat.degrees,
+        wrapped(apo_lon.degrees - reference), apo_lat.degrees,
+    ))
     offsets = np.arange(-15, 16)
     full_minutes = np.array([round(d.timestamp() / 60) for d in full.utc_datetime()], dtype=np.int64)
     peri_offset = np.rint((perigee.tt - full.tt) * 1440).astype(int)
@@ -55,14 +62,19 @@ def build(kernel, output):
         ref = np.repeat(reference[start:end], len(offsets))
         angles = wrapped(longitude(moon, dates) - ref)
         sunlight = wrapped(longitude(sun, dates) - ref - 180)
-        distance = geocentric_moon.at(dates).distance().km
-        tracks = np.rint(np.column_stack((angles * 100, distance, sunlight * 100))).astype(int)
+        moon_lat, moon_lon, moon_range = geocentric_moon.at(dates).frame_latlon(ecliptic_frame)
+        sun_lat, sun_lon, sun_range = geocentric_sun.at(dates).frame_latlon(ecliptic_frame)
+        tracks = np.rint(np.column_stack((
+            angles * 100, moon_range.km, sunlight * 100,
+            wrapped(moon_lon.degrees - ref) * 100, moon_lat.degrees * 100,
+            wrapped(sun_lon.degrees - ref - 180) * 100, sun_range.km * np.cos(sun_lat.radians),
+        ))).astype(int)
         for index, track in zip(range(start, end), tracks.reshape(end - start, -1)):
             data.append([
                 int(full_minutes[index]), round(float(full_distance[index]), 3),
                 int(peri_offset[index]), round(float(perigee_distance[index]), 3),
                 int(apogee_offset[index]), round(float(apogee_distance[index]), 3),
-                round(float(peri_angle[index]), 3), track.tolist(),
+                round(float(peri_angle[index]), 3), apsides[index].round(5).tolist(), track.tolist(),
             ])
 
     output.write_text("window.SUPERMOON_EVENTS = " + json.dumps(data, separators=(",", ":")) + ";\n", encoding="utf-8")

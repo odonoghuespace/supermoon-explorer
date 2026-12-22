@@ -5,15 +5,17 @@ const day = 86400000, minute = 60000, tau = 2 * Math.PI, radians = Math.PI / 180
 const km = new Intl.NumberFormat("en-GB", {maximumFractionDigits: 0});
 const dateOnly = new Intl.DateTimeFormat("en-GB", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
 const clockTime = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC"});
-const angleDiameter = distance => 2 * Math.asin(1737.4 / distance) / radians * 60;
+const radii = {earth: 6371, moon: 1737.4, sun: 695700};
+const angleDiameter = distance => 2 * Math.asin(radii.moon / distance) / radians * 60;
 const wrap = degrees => ((degrees + 180) % 360 + 360) % 360 - 180;
 const sameInstant = (a, b) => Math.abs(a - b) <= 0.5 / 1440;
 
-const events = window.SUPERMOON_EVENTS.map(([epoch, distance, periOffset, perigee, apoOffset, apogee, periAngle, track]) => {
+const trackStride = 7;
+const events = window.SUPERMOON_EVENTS.map(([epoch, distance, periOffset, perigee, apoOffset, apogee, periAngle, apsides, track]) => {
   const date = new Date(epoch * minute);
   return {
     epoch, date, year: date.getUTCFullYear(), distance, perigee, apogee,
-    periDay: periOffset / 1440, apoDay: apoOffset / 1440, periAngle, track,
+    periDay: periOffset / 1440, apoDay: apoOffset / 1440, periAngle, apsides, track,
     isSuper: distance <= perigee + 0.1 * (apogee - perigee),
   };
 });
@@ -24,8 +26,9 @@ const yearPicker = $("year"), list = $("ranking-list"), slider = $("timeline");
 for (let year = 2000; year <= 2100; year++) yearPicker.add(new Option(String(year), String(year)));
 
 let current = ranked[0], time = 0, playing = false, lastFrame = 0, frameId = 0;
-let superOnly = true, filtered = [], shown = 12;
-const pageSize = 12;
+const pageSize = 100;
+let superOnly = true, filtered = [], shown = pageSize;
+let trueScale = false, zoomStep = 0, panX = 0, panY = 0, drag = null;
 const orbit = $("orbit"), phase = $("phase");
 const ctx = orbit.getContext("2d"), face = phase.getContext("2d");
 const images = {};
@@ -59,6 +62,7 @@ function selectEvent(event) {
     else button.removeAttribute("aria-current");
   }
   setTime(0);
+  window.dispatchEvent(new Event("lunar-event-change"));
 }
 
 function makeRow(event) {
@@ -110,10 +114,10 @@ function applyFilters(chooseFirst) {
 function interpolate(track, offset, field, angular) {
   const index = Math.min(29, Math.floor(offset + 15));
   const fraction = offset + 15 - index;
-  const a = track[index * 3 + field], b = track[(index + 1) * 3 + field];
+  const a = track[index * trackStride + field], b = track[(index + 1) * trackStride + field];
   if (angular) return (a / 100 + fraction * wrap((b - a) / 100)) * radians;
-  const before = track[Math.max(0, index - 1) * 3 + field];
-  const after = track[Math.min(30, index + 2) * 3 + field];
+  const before = track[Math.max(0, index - 1) * trackStride + field];
+  const after = track[Math.min(30, index + 2) * trackStride + field];
   const slopeA = index === 0 ? b - a : (b - before) / 2;
   const slopeB = index === 29 ? b - a : (after - a) / 2;
   return a + fraction * (slopeA + fraction * (3 * (b - a) - 2 * slopeA - slopeB + fraction * (2 * (a - b) + slopeA + slopeB)));
@@ -170,6 +174,104 @@ let seed = 1986;
 const random = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
 const stars = Array.from({length: 200}, () => [random(), random(), random()]);
 
+function diagramLabel(text, x, y, color) {
+  const width = orbit.clientWidth, height = orbit.clientHeight;
+  ctx.save();
+  ctx.font = `600 ${width < 460 ? 12 : 14}px system-ui`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 3.75;
+  ctx.strokeStyle = "#101724";
+  ctx.fillStyle = color;
+  const edge = ctx.measureText(text).width / 2 + 5;
+  x = Math.max(edge, Math.min(width - edge, x));
+  y = Math.max(11, Math.min(height - 11, y));
+  ctx.strokeText(text, x, y);
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
+function drawScaledOrbit(position, width, height) {
+  const solar = $("extent").value === "solar";
+  const sunRange = interpolate(current.track, time, 6, false);
+  const sunAngle = Math.PI + interpolate(current.track, time, 5, true);
+  const px = 2 ** zoomStep * (solar ? Math.min(width * .76, height * 1.25) / 153000000
+    : Math.min(width * .75, height * .75) / 830000);
+  const earth = [width * (solar ? .87 : .5) + panX, height * .49 + panY];
+  const project = (longitude, distance, latitude = 0) => {
+    const radius = distance * Math.cos(latitude) * px;
+    return [earth[0] + Math.cos(longitude) * radius, earth[1] - Math.sin(longitude) * radius];
+  };
+  const sun = project(sunAngle, sunRange);
+  const [periLongitude, periLatitude, apoLongitude, apoLatitude] = current.apsides.map(angle => angle * radians);
+  const moonDirection = sameInstant(time, current.periDay) ? periLongitude
+    : sameInstant(time, current.apoDay) ? apoLongitude : interpolate(current.track, time, 3, true);
+  const moonLatitude = sameInstant(time, current.periDay) ? periLatitude
+    : sameInstant(time, current.apoDay) ? apoLatitude : interpolate(current.track, time, 4, false) * radians / 100;
+  const moon = project(moonDirection, position.distance, moonLatitude);
+  const visible = ([x, y], margin = 0) => x >= margin && x <= width - margin && y >= margin && y <= height - margin;
+
+  if (!solar) {
+    ctx.beginPath();
+    for (let offset = -15; offset <= 15; offset += .25) {
+      const point = project(interpolate(current.track, offset, 3, true), interpolate(current.track, offset, 1, false),
+        interpolate(current.track, offset, 4, false) * radians / 100);
+      if (offset === -15) ctx.moveTo(...point);
+      else ctx.lineTo(...point);
+    }
+    ctx.strokeStyle = "#83a6d3";
+    ctx.stroke();
+    for (const [name, point, color] of [
+      ["Perigee", project(periLongitude, current.perigee, periLatitude), "#ffcb86"],
+      ["Apogee", project(apoLongitude, current.apogee, apoLatitude), "#b6c8e4"],
+    ]) {
+      if (!visible(point, 5)) continue;
+      circle(ctx, ...point, 3);
+      ctx.fillStyle = color;
+      ctx.fill();
+      diagramLabel(name, point[0], point[1] - 14, color);
+    }
+  }
+
+  segment(ctx, earth, sun, "#ffca7d75", [7, 6]);
+  if (!visible(sun, 12) && visible(earth, 25)) {
+    const dx = Math.cos(sunAngle), dy = -Math.sin(sunAngle);
+    const reach = Math.min(dx >= 0 ? (width - 25 - earth[0]) / dx : (25 - earth[0]) / dx,
+      dy >= 0 ? (height - 25 - earth[1]) / dy : (25 - earth[1]) / dy);
+    const tip = [earth[0] + reach * dx, earth[1] + reach * dy];
+    segment(ctx, tip, [tip[0] - 8 * dx + 4 * dy, tip[1] - 8 * dy - 4 * dx], "#ffcb86");
+    segment(ctx, tip, [tip[0] - 8 * dx - 4 * dy, tip[1] - 8 * dy + 4 * dx], "#ffcb86");
+    diagramLabel("Sun direction", tip[0], tip[1] - 16, "#ffcb86");
+  }
+
+  const merged = Math.hypot(earth[0] - moon[0], earth[1] - moon[1]) < 14;
+  for (const [name, point, color] of [["sun", sun, "#ffd095"], ["earth", earth, "#c9d9ef"], ["moon", moon, "#eef0f2"]]) {
+    const radius = radii[name] * px;
+    if (!visible(point, -radius)) continue;
+    globe(ctx, name, ...point, radius, name === "sun" ? null : sunAngle);
+    if (name === "moon" && merged) continue;
+    if (radius < 1.3) {
+      const [x, y] = point;
+      segment(ctx, [x - 5, y], [x + 5, y], color);
+      segment(ctx, [x, y - 5], [x, y + 5], color);
+    }
+    const caption = name === "sun" ? "Sun" : name === "earth" ? (merged ? "Earth and Moon" : "Earth")
+      : sameInstant(time, 0) ? "Full Moon" : "Moon";
+    diagramLabel(caption, point[0], point[1] + Math.max(radius, 4) + 13, color);
+  }
+
+  const maxScale = Math.min(width * .24, 135) / px;
+  const power = 10 ** Math.floor(Math.log10(maxScale));
+  const units = (maxScale >= 5 * power ? 5 : maxScale >= 2 * power ? 2 : 1) * power;
+  const first = [20, height - 13], last = [20 + units * px, height - 13];
+  segment(ctx, first, last, "#c9d9ef");
+  for (const [x, y] of [first, last]) segment(ctx, [x, y - 3], [x, y + 3], "#c9d9ef");
+  diagramLabel(`${km.format(units)} km`, (first[0] + last[0]) / 2, first[1] - 10, "#c9d9ef");
+  const caption = solar && visible(sun) ? "True scale · Crosshair marks Earth and Moon when their disks are smaller than a pixel."
+    : "True scale · The Sun is outside this frame. Drag to pan, or fit Sun to Moon.";
+  if ($("true-caption").textContent !== caption) $("true-caption").textContent = caption;
+}
+
 function drawOrbit(position) {
   const width = orbit.clientWidth, height = orbit.clientHeight;
   if (!width || !height) return;
@@ -183,6 +285,10 @@ function drawOrbit(position) {
   for (const [x, y, brightness] of stars) {
     ctx.fillStyle = `rgba(196, 214, 251, ${0.12 + 0.48 * brightness})`;
     ctx.fillRect(x * width, y * height, brightness > 0.93 ? 2 : 1, 1);
+  }
+  if (trueScale) {
+    drawScaledOrbit(position, width, height);
+    return;
   }
 
   const earth = [width * .57, height * .51];
@@ -247,26 +353,13 @@ function drawOrbit(position) {
   ctx.strokeStyle = "#f3e9d1a0";
   ctx.stroke();
 
-  const label = (text, x, y, color) => {
-    ctx.font = `600 ${width < 460 ? 12 : 14}px system-ui`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.lineWidth = 3.75;
-    ctx.strokeStyle = "#101724";
-    ctx.fillStyle = color;
-    const edge = ctx.measureText(text).width / 2 + 5;
-    x = Math.max(edge, Math.min(width - edge, x));
-    y = Math.max(11, Math.min(height - 11, y));
-    ctx.strokeText(text, x, y);
-    ctx.fillText(text, x, y);
-  };
-  label("Sun", sun[0], sun[1] + sunRadius + 17, "#ffd095");
+  diagramLabel("Sun", sun[0], sun[1] + sunRadius + 17, "#ffd095");
   const nearbyMoon = Math.abs(moon[0] - earth[0]) < 64 && Math.abs(moon[1] - earth[1]) < 30;
   const earthLabelY = nearbyMoon ? Math.max(earth[1] + earthRadius + 15, moon[1] + moonRadius + 29) : earth[1] + earthRadius + 15;
-  label("Earth", earth[0], earthLabelY, "#c9d9ef");
-  label("Perigee", perigee[0], perigee[1] - 23, "#ffcb86");
-  label("Apogee", apogee[0], apogee[1] - 16, "#b6c8e4");
-  label(sameInstant(time, 0) ? "Full Moon" : "Moon", moon[0], moon[1] + moonRadius + 13, "#eef0f2");
+  diagramLabel("Earth", earth[0], earthLabelY, "#c9d9ef");
+  diagramLabel("Perigee", perigee[0], perigee[1] - 23, "#ffcb86");
+  diagramLabel("Apogee", apogee[0], apogee[1] - 16, "#b6c8e4");
+  diagramLabel(sameInstant(time, 0) ? "Full Moon" : "Moon", moon[0], moon[1] + moonRadius + 13, "#eef0f2");
 }
 
 function drawPhase(position) {
@@ -347,6 +440,59 @@ function jump(offset) {
   setPlaying(false);
   setTime(offset);
 }
+
+function updateZoom() {
+  $("zoom-level").textContent = `${2 ** zoomStep}×`;
+  $("zoom-out").disabled = zoomStep === 0;
+  $("zoom-in").disabled = zoomStep === 3;
+  $("reset-view").disabled = zoomStep === 0 && panX === 0 && panY === 0;
+}
+
+function resetView() {
+  zoomStep = panX = panY = 0;
+  updateZoom();
+  draw();
+}
+
+function setScale(enabled) {
+  trueScale = enabled;
+  $("diagram-view").setAttribute("aria-pressed", String(!enabled));
+  $("true-view").setAttribute("aria-pressed", String(enabled));
+  $("true-controls").hidden = $("true-caption").hidden = !enabled;
+  $("diagram-caption").hidden = enabled;
+  orbit.classList.toggle("pannable", enabled);
+  orbit.setAttribute("aria-label", enabled
+    ? "True-scale projection of the Sun, Earth and Moon onto the ecliptic."
+    : "Top-down Sun, Earth and Moon with an exaggerated elliptical lunar orbit.");
+  draw();
+}
+
+$("diagram-view").addEventListener("click", () => setScale(false));
+$("true-view").addEventListener("click", () => setScale(true));
+$("extent").addEventListener("change", resetView);
+$("reset-view").addEventListener("click", resetView);
+for (const [id, delta] of [["zoom-out", -1], ["zoom-in", 1]]) {
+  $(id).addEventListener("click", () => {
+    zoomStep = Math.max(0, Math.min(3, zoomStep + delta));
+    panX *= 2 ** delta;
+    panY *= 2 ** delta;
+    updateZoom();
+    draw();
+  });
+}
+orbit.addEventListener("pointerdown", event => {
+  if (!trueScale || drag || event.button !== 0) return;
+  drag = {id: event.pointerId, x: event.clientX - panX, y: event.clientY - panY};
+  orbit.setPointerCapture(event.pointerId);
+});
+orbit.addEventListener("pointermove", event => {
+  if (drag?.id !== event.pointerId) return;
+  panX = event.clientX - drag.x;
+  panY = event.clientY - drag.y;
+  updateZoom();
+  draw();
+});
+orbit.addEventListener("lostpointercapture", () => { drag = null; });
 
 $("play").addEventListener("click", () => setPlaying(!playing));
 $("jump-full").addEventListener("click", () => jump(0));
