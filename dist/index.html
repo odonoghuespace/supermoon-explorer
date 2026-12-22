@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c1018">
+  <meta name="description" content="Animate the Sun, Earth and Moon during every full Moon from 2000 through 2100, and compare the closest supermoons.">
+  <title>Supermoon Explorer · 2000–2100</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="events.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="page-head">
+      <div>
+        <p class="eyebrow"><span class="moon-mark" aria-hidden="true"></span> 2000–2100</p>
+        <h1>Supermoon Explorer</h1>
+        <p class="intro">A supermoon happens when the Moon is full near the closest point in its orbit. Pick a date to see the alignment unfold.</p>
+      </div>
+      <a class="method-link" href="#method">Data &amp; method</a>
+    </header>
+
+    <div class="workspace">
+      <section class="card simulator" aria-labelledby="event-title">
+        <header class="event-header">
+          <div>
+            <p class="eyebrow" id="event-kind"></p>
+            <h2 id="event-title"></h2>
+          </div>
+          <span class="rank-badge" id="rank-badge"></span>
+        </header>
+        <figure class="diagram">
+          <canvas id="orbit" role="img" aria-label="Top-down Sun, Earth and Moon with an exaggerated elliptical lunar orbit."></canvas>
+          <figcaption><span class="legend-line"></span> Lunar orbit exaggerated <span class="legend-dot"></span> Perigee</figcaption>
+        </figure>
+        <div class="transport">
+          <div class="transport-top">
+            <button type="button" class="play" id="play">Play orbit</button>
+            <output id="sim-time" class="sim-time"></output>
+            <div class="jumps">
+              <button type="button" id="jump-perigee">Perigee</button>
+              <button type="button" id="jump-full" class="active">Full Moon</button>
+            </div>
+          </div>
+          <div class="timeline">
+            <div class="timeline-marks" aria-hidden="true">
+              <span class="timeline-perigee" id="perigee-marker"></span>
+              <span class="timeline-full"></span>
+            </div>
+            <input type="range" id="timeline" min="-15" max="15" step="any" value="0" aria-label="Time relative to the full Moon">
+          </div>
+          <div class="time-labels"><span>−15 days</span><span>Full Moon</span><span>+15 days</span></div>
+        </div>
+        <div class="stats" aria-label="Selected full Moon measurements">
+          <div><span>Full Moon distance</span><strong id="full-distance"></strong></div>
+          <div><span>Time from perigee</span><strong id="perigee-offset"></strong></div>
+          <div><span>Apparent diameter</span><strong id="diameter"></strong></div>
+        </div>
+      </section>
+
+      <aside class="side">
+        <section class="card ranking" aria-labelledby="ranking-title">
+          <header class="ranking-header">
+            <div>
+              <h2 id="ranking-title">Closest full moons</h2>
+              <p>Ranked by Earth–Moon distance</p>
+            </div>
+            <select id="year" aria-label="Filter by year"><option value="">All years</option></select>
+          </header>
+          <div class="tabs" role="group" aria-label="Full Moon filter">
+            <button type="button" id="super-only" aria-pressed="true">Supermoons</button>
+            <button type="button" id="show-all" aria-pressed="false">All full moons</button>
+          </div>
+          <div class="ranking-columns" aria-hidden="true"><span>Rank / date (UTC)</span><span>Distance</span></div>
+          <ol id="ranking-list" class="ranking-list"></ol>
+          <footer class="ranking-footer">
+            <p id="ranking-count" aria-live="polite"></p>
+            <button type="button" id="more">Show more</button>
+          </footer>
+        </section>
+
+        <section class="card phase-card" aria-labelledby="phase-title">
+          <div>
+            <h2 id="phase-title">From Earth</h2>
+            <p id="phase-name"></p>
+            <p id="live-distance" class="live-distance"></p>
+          </div>
+          <canvas id="phase" width="228" height="144" role="img" aria-label="The Moon’s phase as seen from Earth."></canvas>
+        </section>
+      </aside>
+    </div>
+
+    <details class="method" id="method">
+      <summary>What makes a supermoon?</summary>
+      <div class="method-body">
+        <p>The Moon is full when it lies opposite the Sun in our sky. <strong>Perigee</strong> is the closest point of its oval orbit, and <strong>apogee</strong> is the farthest. When full phase falls near perigee, the smaller distance gives the Moon a larger apparent diameter.</p>
+        <p>Here a supermoon is a full Moon in the closest 10% of the distance range between its bracketing perigee and apogee. The cutoff varies by orbit. The ranking uses centre-to-centre distance at the instant of full phase, with the smallest distance first.</p>
+        <p>The diagram enlarges the bodies and stretches the oval to make the geometry legible. It looks down on the ecliptic, so the Moon’s orbital tilt is omitted. Most full moons pass above or below Earth’s shadow.</p>
+        <p>Full phase is the instant the apparent geocentric ecliptic longitudes differ by 180°. Distances and apsides use JPL DE440s. The timeline interpolates daily positions. Future UTC times use the currently known leap-second history.</p>
+        <p class="sources"><a href="https://science.nasa.gov/moon/supermoons/">NASA on supermoons</a><a href="https://ssd.jpl.nasa.gov/planets/eph_export.html">JPL ephemerides</a><a href="https://www.solarsystemscope.com/textures/">Solar System Scope textures (CC BY 4.0)</a></p>
+      </div>
+    </details>
+  </main>
+</body>
+</html>
