@@ -11,23 +11,28 @@ const wrap = degrees => ((degrees + 180) % 360 + 360) % 360 - 180;
 const sameInstant = (a, b) => Math.abs(a - b) <= 0.5 / 1440;
 
 const trackStride = 7;
-const events = window.SUPERMOON_EVENTS.map(([epoch, distance, periOffset, perigee, apoOffset, apogee, periAngle, apsides, track]) => {
+const events = window.SUPERMOON_EVENTS.map(([epoch, distance, periOffset, perigee, apoOffset, apogee,
+  periAngle, apoAngle, apsides, earthXY, track]) => {
   const date = new Date(epoch * minute);
+  const span = apogee - perigee;
   return {
     epoch, date, year: date.getUTCFullYear(), distance, perigee, apogee,
-    periDay: periOffset / 1440, apoDay: apoOffset / 1440, periAngle, apsides, track,
-    isSuper: distance <= perigee + 0.1 * (apogee - perigee),
+    periDay: periOffset / 1440, apoDay: apoOffset / 1440, periAngle, apoAngle, apsides, earthXY, track,
+    isSuper: distance <= perigee + 0.1 * span,
+    isMicro: distance >= apogee - 0.1 * span,
   };
 });
 const ranked = events.slice().sort((a, b) => a.distance - b.distance || a.epoch - b.epoch);
+const farthest = events.slice().sort((a, b) => b.distance - a.distance || a.epoch - b.epoch);
 ranked.forEach((event, index) => { event.rank = index + 1; });
+farthest.forEach((event, index) => { event.farRank = index + 1; });
 const byEpoch = new Map(events.map(event => [event.epoch, event]));
 const yearPicker = $("year"), list = $("ranking-list"), slider = $("timeline");
 for (let year = 2000; year <= 2100; year++) yearPicker.add(new Option(String(year), String(year)));
 
 let current = ranked[0], time = 0, playing = false, lastFrame = 0, frameId = 0;
 const pageSize = 100;
-let superOnly = true, filtered = [], shown = pageSize;
+let rankingKind = "super", filtered = [], shown = pageSize;
 let trueScale = false, zoomStep = 0, panX = 0, panY = 0, drag = null;
 const orbit = $("orbit"), phase = $("phase");
 const ctx = orbit.getContext("2d"), face = phase.getContext("2d");
@@ -39,24 +44,31 @@ for (const name of ["earth", "moon", "sun"]) {
 }
 
 function offsetLabel(event) {
-  const minutes = Math.round(Math.abs(event.periDay) * 1440);
-  if (!minutes) return "At perigee";
+  const offset = event.isMicro ? event.apoDay : event.periDay;
+  const minutes = Math.round(Math.abs(offset) * 1440);
+  if (!minutes) return event.isMicro ? "At apogee" : "At perigee";
   const days = Math.floor(minutes / 1440), hours = Math.floor(minutes / 60) % 24, mins = minutes % 60;
   const duration = [days && `${days}d`, hours && `${hours}h`, (mins || !days && !hours) && `${mins}m`].filter(Boolean).join(" ");
-  return `${duration} ${event.periDay > 0 ? "before" : "after"}`;
+  return `${duration} ${offset > 0 ? "before" : "after"}`;
 }
 
 function selectEvent(event) {
   setPlaying(false);
   current = event;
-  $("event-kind").textContent = event.isSuper ? "Supermoon" : "Full Moon";
+  $("event-kind").textContent = event.isSuper ? "Supermoon" : event.isMicro ? "Micromoon" : "Full Moon";
+  $("event-kind").classList.toggle("micro-color", event.isMicro);
   $("event-title").textContent = dateOnly.format(event.date);
-  $("rank-badge").textContent = `Rank #${event.rank}`;
+  $("rank-badge").textContent = event.isMicro ? `Farthest #${event.farRank}` : `Closest #${event.rank}`;
+  $("rank-badge").classList.toggle("micro-badge", event.isMicro);
   $("rank-badge").title = "Rank among all full moons from 2000 through 2100";
   $("full-distance").textContent = `${km.format(event.distance)} km`;
-  $("perigee-offset").textContent = offsetLabel(event);
+  $("apsis-label").textContent = event.isMicro ? "Time from apogee" : "Time from perigee";
+  $("apsis-offset").textContent = offsetLabel(event);
   $("diameter").textContent = `${angleDiameter(event.distance).toFixed(2)} arcmin`;
   $("perigee-marker").style.left = `${(event.periDay + 15) * 100 / 30}%`;
+  const apogeeInWindow = Math.abs(event.apoDay) <= 15;
+  $("apogee-marker").hidden = $("jump-apogee").hidden = !apogeeInWindow;
+  $("apogee-marker").style.left = `${(event.apoDay + 15) * 100 / 30}%`;
   for (const button of list.querySelectorAll("button[data-epoch]")) {
     if (Number(button.dataset.epoch) === event.epoch) button.setAttribute("aria-current", "true");
     else button.removeAttribute("aria-current");
@@ -72,7 +84,7 @@ function makeRow(event) {
   button.dataset.epoch = event.epoch;
   if (current.epoch === event.epoch) button.setAttribute("aria-current", "true");
   for (const [className, content] of [
-    ["row-rank", `#${event.rank}`],
+    ["row-rank", `#${rankingKind === "micro" ? event.farRank : event.rank}`],
     ["row-date", dateOnly.format(event.date)],
     ["row-distance", `${km.format(event.distance)} km`],
   ]) {
@@ -89,23 +101,30 @@ function renderRanking(appendFrom = 0) {
   if (appendFrom === 0) list.replaceChildren();
   list.append(...filtered.slice(appendFrom, shown).map(makeRow));
   const showing = Math.min(shown, filtered.length);
-  $("ranking-count").textContent = `${showing} of ${filtered.length} ${superOnly ? "supermoons" : "full moons"}`;
+  const label = {super: "supermoons", micro: "micromoons", all: "full moons"}[rankingKind];
+  if (!filtered.length) {
+    const empty = document.createElement("li");
+    empty.className = "empty-ranking";
+    empty.textContent = `No ${label} meet the cutoff in ${yearPicker.value}.`;
+    list.append(empty);
+  }
+  $("ranking-count").textContent = `${showing} of ${filtered.length} ${label}`;
   $("more").hidden = showing >= filtered.length;
 }
 
 function applyFilters(chooseFirst) {
   const year = Number(yearPicker.value);
   const inYear = event => !year || event.year === year;
-  filtered = ranked.filter(event => inYear(event) && (!superOnly || event.isSuper));
-  if (!filtered.length && superOnly) {
-    superOnly = false;
-    filtered = ranked.filter(inYear);
+  filtered = (rankingKind === "micro" ? farthest : ranked).filter(event => inYear(event)
+    && (rankingKind === "all" || (rankingKind === "micro" ? event.isMicro : event.isSuper)));
+  $("ranking-title").textContent = rankingKind === "micro" ? "Farthest full moons" : "Closest full moons";
+  $("ranking-subtitle").textContent = rankingKind === "micro" ? "Farthest first by Earth–Moon distance" : "Closest first by Earth–Moon distance";
+  for (const [mode, button] of [["super", "super-only"], ["micro", "micro-only"], ["all", "show-all"]]) {
+    $(button).setAttribute("aria-pressed", String(rankingKind === mode));
   }
-  $("super-only").setAttribute("aria-pressed", String(superOnly));
-  $("show-all").setAttribute("aria-pressed", String(!superOnly));
   const currentIndex = filtered.indexOf(current);
   shown = chooseFirst || currentIndex < pageSize ? pageSize : currentIndex + 1;
-  if (chooseFirst || currentIndex < 0) selectEvent(filtered[0]);
+  if (filtered.length && (chooseFirst || currentIndex < 0)) selectEvent(filtered[0]);
   renderRanking();
   list.scrollTop = 0;
   if (!chooseFirst && currentIndex >= pageSize) list.querySelector("[aria-current=true]")?.scrollIntoView({block: "nearest"});
@@ -125,7 +144,8 @@ function interpolate(track, offset, field, angular) {
 
 function motion() {
   const atFull = sameInstant(time, 0), atPerigee = sameInstant(time, current.periDay), atApogee = sameInstant(time, current.apoDay);
-  const direction = atFull ? 0 : atPerigee ? current.periAngle * radians : interpolate(current.track, time, 0, true);
+  const direction = atFull ? 0 : atPerigee ? current.periAngle * radians : atApogee
+    ? current.apoAngle * radians : interpolate(current.track, time, 0, true);
   const sun = Math.PI + interpolate(current.track, time, 2, true);
   const elongation = atFull ? Math.PI : ((direction - sun) % tau + tau) % tau;
   const distance = atFull ? current.distance : atPerigee ? current.perigee : atApogee ? current.apogee
@@ -328,6 +348,10 @@ function drawOrbit(position) {
   ctx.lineWidth = 2;
   ctx.strokeStyle = "#ffc582bc";
   trace(axis - .37, axis + .37);
+  if (current.isMicro) {
+    ctx.strokeStyle = "#a7d5ff";
+    trace(axis + Math.PI - .37, axis + Math.PI + .37);
+  }
   ctx.lineWidth = 1;
 
   ctx.fillStyle = "#ffcb86";
@@ -402,6 +426,7 @@ function setTime(offset) {
   slider.setAttribute("aria-valuetext", label);
   $("jump-full").classList.toggle("active", sameInstant(time, 0));
   $("jump-perigee").classList.toggle("active", sameInstant(time, current.periDay));
+  $("jump-apogee").classList.toggle("active", sameInstant(time, current.apoDay));
   const positions = motion();
   const degrees = positions.elongation / radians;
   const phaseName = degrees < 1 || degrees > 359 ? "New Moon"
@@ -497,10 +522,16 @@ orbit.addEventListener("lostpointercapture", () => { drag = null; });
 $("play").addEventListener("click", () => setPlaying(!playing));
 $("jump-full").addEventListener("click", () => jump(0));
 $("jump-perigee").addEventListener("click", () => jump(current.periDay));
+$("jump-apogee").addEventListener("click", () => jump(current.apoDay));
 slider.addEventListener("input", () => jump(Number(slider.value)));
 yearPicker.addEventListener("change", () => applyFilters(true));
-$("super-only").addEventListener("click", () => { superOnly = true; applyFilters(false); });
-$("show-all").addEventListener("click", () => { superOnly = false; applyFilters(false); });
+for (const [mode, button] of [["super", "super-only"], ["micro", "micro-only"], ["all", "show-all"]]) {
+  $(button).addEventListener("click", () => {
+    rankingKind = mode;
+    applyFilters(false);
+    window.dispatchEvent(new CustomEvent("lunar-ranking-change", {detail: mode}));
+  });
+}
 $("more").addEventListener("click", () => {
   const previous = shown;
   shown += pageSize;

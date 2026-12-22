@@ -44,6 +44,9 @@ def build(kernel, output):
 
     reference = longitude(moon, full)
     peri_angle = wrapped(longitude(moon, perigee) - reference)
+    apo_angle = wrapped(longitude(moon, apogee) - reference)
+    earth_heliocentric = (earth - sun).at(full).frame_xyz(ecliptic_frame).au
+    earth_xy = earth_heliocentric[:2].T.round(7)
     peri_lat, peri_lon, _ = geocentric_moon.at(perigee).frame_latlon(ecliptic_frame)
     apo_lat, apo_lon, _ = geocentric_moon.at(apogee).frame_latlon(ecliptic_frame)
     apsides = np.column_stack((
@@ -74,14 +77,19 @@ def build(kernel, output):
                 int(full_minutes[index]), round(float(full_distance[index]), 3),
                 int(peri_offset[index]), round(float(perigee_distance[index]), 3),
                 int(apogee_offset[index]), round(float(apogee_distance[index]), 3),
-                round(float(peri_angle[index]), 3), apsides[index].round(5).tolist(), track.tolist(),
+                round(float(peri_angle[index]), 3), round(float(apo_angle[index]), 3),
+                apsides[index].round(5).tolist(), earth_xy[index].tolist(), track.tolist(),
             ])
 
-    output.write_text("window.SUPERMOON_EVENTS = " + json.dumps(data, separators=(",", ":")) + ";\n", encoding="utf-8")
+    rows = ",\n".join(json.dumps(event, separators=(",", ":")) for event in data)
+    output.write_text(f"window.SUPERMOON_EVENTS = [\n{rows}\n];\n", encoding="utf-8", newline="\n")
     ranks = np.argsort(full_distance)
     for index in ranks[:5]:
         print(full[index].utc_iso(), round(float(full_distance[index]), 3), int(peri_offset[index]))
     print(f"{len(data)} full moons, {sum(full_distance <= perigee_distance + .1 * (apogee_distance - perigee_distance))} supermoons")
+    micromoons = full_distance >= apogee_distance - .1 * (apogee_distance - perigee_distance)
+    farthest = np.argmax(full_distance)
+    print(f"{sum(micromoons)} micromoons. Farthest: {full[farthest].utc_iso()} at {full_distance[farthest]:.3f} km")
 
 
 if __name__ == "__main__":
