@@ -178,3 +178,20 @@ figcaption { color: #a9b5c8; font-size: .81rem; display: flex; align-items: cent
   .stats > div:nth-child(3) { border-left: 0; }
   .stats > div:nth-child(n+3) { border-top: 1px solid var(--line); }
 }
+.range-switch { display: flex; gap: .3rem; }
+.range-switch button { padding: .22rem .55rem; min-height: 2rem; font-size: .84rem; color: var(--muted); }
+.range-switch button[aria-pressed=true] { background: #2c3b51; border-color: #536783; color: var(--text); }
+.range-switch small { color: var(--accent); font: .72rem var(--mono); letter-spacing: .04em; text-transform: uppercase; margin-left: .2rem; }
+.load-status { color: var(--accent); font: .88rem var(--mono); min-height: 0; margin: 0 0 .4rem; }
+.load-status:empty { display: none; }
+.year-input { width: 5.6rem; min-height: 2rem; color: inherit; border: 1px solid var(--line); border-radius: .48rem; background: #192231; padding: .2rem .45rem; font: inherit; font-size: .88rem; }
+#year.year-input { width: 6.6rem; }
+.range-dialog { max-width: 34rem; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: .9rem; padding: 1.2rem 1.3rem 1rem; }
+.range-dialog::backdrop { background: #05080ecc; }
+.range-dialog h2 { font: 500 1.5rem/1.15 Georgia, serif; margin: 0 0 .7rem; }
+.range-dialog p { color: var(--muted); margin: 0 0 .7rem; line-height: 1.45; }
+.range-dialog strong { color: var(--text); }
+.dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+.dialog-actions button { padding: .35rem .8rem; }
+#orbit.waiting { opacity: .75; }
+button:disabled, input:disabled { opacity: .5; cursor: not-allowed; }

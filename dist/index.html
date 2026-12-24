@@ -4,26 +4,41 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0c1018">
-  <meta name="description" content="Animate and compare supermoons and micromoons around Earth and around the Sun, from 2000 through 2100.">
-  <title>Supermoon Explorer · 2000–2100</title>
-  <link rel="stylesheet" href="style.css?v=4">
-  <script defer src="events.js?v=4"></script>
-  <script defer src="app.js?v=4"></script>
-  <script defer src="comparison.js?v=4"></script>
+  <meta name="description" content="Animate and compare supermoons and micromoons around Earth and around the Sun, from 1900 through 2100, or from AD 1 through 3000.">
+  <title>Supermoon Explorer · 1900–2100</title>
+  <link rel="stylesheet" href="style.css?v=5">
+  <script src="loader.js?v=5"></script>
 </head>
-<body>
+<body class="loading">
   <main class="shell">
     <header class="page-head">
       <div>
-        <p class="eyebrow"><span class="moon-mark" aria-hidden="true"></span> 2000–2100</p>
+        <p class="eyebrow"><span class="moon-mark" aria-hidden="true"></span> <span id="range-label">1900–2100</span></p>
         <h1>Supermoon Explorer</h1>
         <p class="intro">A full Moon near perigee is a supermoon. A full Moon near apogee is a micromoon. Pick a date to see the alignment unfold.</p>
       </div>
       <nav class="page-links" aria-label="Explorer sections">
         <a href="#comparison">Compare events</a>
         <a class="method-link" href="#method">Data &amp; method</a>
+        <div class="range-switch" role="group" aria-label="Date range">
+          <button type="button" id="range-default" aria-pressed="true">1900–2100</button>
+          <button type="button" id="range-all" aria-pressed="false">AD 1–3000 <small>advanced</small></button>
+        </div>
       </nav>
     </header>
+    <p id="load-status" class="load-status" aria-live="polite"></p>
+
+    <dialog id="range-dialog" class="range-dialog" aria-labelledby="range-dialog-title">
+      <form method="dialog">
+        <h2 id="range-dialog-title">Load 3,000 years?</h2>
+        <p>This loads every full Moon from AD 1 to 3000, about 37,000 of them. That is a <strong>2.1 MB download</strong> now, plus about <strong>0.7 MB for each century</strong> you open in the animation. The standard 1900–2100 view loads about 0.8 MB.</p>
+        <p>Far from today the clock times are less certain, because Earth’s spin slows unevenly: by minutes in antiquity and by up to an hour or more by 3000. Dates before 15 October 1582 use the Julian calendar.</p>
+        <div class="dialog-actions">
+          <button value="cancel">Cancel</button>
+          <button value="load" class="play" id="range-confirm">Load AD 1–3000</button>
+        </div>
+      </form>
+    </dialog>
 
     <div class="workspace">
       <section class="card simulator" id="simulator" aria-labelledby="event-title">
@@ -96,14 +111,14 @@
               <h2 id="ranking-title">Closest full moons</h2>
               <p id="ranking-subtitle">Ranked by Earth–Moon distance</p>
             </div>
-            <select id="year" aria-label="Filter by year"><option value="">All years</option></select>
+            <input type="number" id="year" class="year-input" inputmode="numeric" placeholder="All years" aria-label="Filter by year (leave empty for all years)">
           </header>
           <div class="tabs" role="group" aria-label="Full Moon filter">
             <button type="button" id="super-only" aria-pressed="true">Supermoons</button>
             <button type="button" id="micro-only" aria-pressed="false">Micromoons</button>
             <button type="button" id="show-all" aria-pressed="false">All full moons</button>
           </div>
-          <div class="ranking-columns" aria-hidden="true"><span>Rank / date (UTC)</span><span>Distance</span></div>
+          <div class="ranking-columns" aria-hidden="true"><span>Rank / date (UT)</span><span>Distance</span></div>
           <ol id="ranking-list" class="ranking-list"></ol>
           <footer class="ranking-footer">
             <p id="ranking-count" aria-live="polite"></p>
@@ -154,8 +169,8 @@
             <option value="all" selected>All dates</option>
           </select>
           <div id="year-range" class="year-range" hidden>
-            <label for="from-year">From</label><select id="from-year"></select>
-            <label for="to-year">To</label><select id="to-year"></select>
+            <label for="from-year">From</label><input type="number" id="from-year" class="year-input" inputmode="numeric">
+            <label for="to-year">To</label><input type="number" id="to-year" class="year-input" inputmode="numeric">
           </div>
           <label for="colour-by">Colour</label>
           <select id="colour-by">
@@ -205,8 +220,8 @@
         <p><strong>Exaggerated</strong> enlarges the bodies and stretches the oval. <strong>True scale</strong> uses the same kilometres per pixel for sizes and distances in a projection onto the ecliptic. In the Sun-to-Moon frame, Earth and Moon are smaller than a pixel, so a crosshair shows their location. Most full moons pass above or below Earth’s shadow.</p>
         <p>The Earth-around-Sun comparison plots Earth’s heliocentric position in the ecliptic of date at full phase. In the Moon-around-Earth comparison, supermoons are placed by their angular offset from perigee and micromoons by their offset from apogee. The shared lunar oval is schematic.</p>
         <p><strong>Sun vs Moon’s orbit</strong> turns each full Moon so the Moon’s line of apsides is fixed, perigee to the right, and plots the Sun’s direction from Earth. The apse line is the average of the bracketing perigee direction and the direction opposite the bracketing apogee, which can differ by up to about 30°. The Sun moves round this line once every 411.8 days, the full-moon cycle, so supermoon seasons come about a month and a half later each year.</p>
-        <p>Full phase is the instant the apparent geocentric ecliptic longitudes differ by 180°. Distances and apsides use JPL DE440s. The timeline interpolates daily positions. Future UTC times use the currently known leap-second history.</p>
-        <p class="sources"><a href="https://science.nasa.gov/moon/supermoons/">NASA on supermoons</a><a href="https://www.timeanddate.com/astronomy/moon/micro-moon.html">Micromoon definition</a><a href="https://ssd.jpl.nasa.gov/planets/eph_export.html">JPL ephemerides</a><a href="https://science.nasa.gov/moon/by-the-numbers/">NASA Earth and Moon sizes</a><a href="https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html">NASA Sun size</a><a href="https://www.solarsystemscope.com/textures/">Solar System Scope textures (CC BY 4.0)</a></p>
+        <p>Full phase is the instant the apparent geocentric ecliptic longitudes differ by 180°. Positions come from JPL DE441. The timeline interpolates daily positions. Times are UT (UT1), using Skyfield’s model of Earth’s slowing spin (ΔT); this is also the best forecast of future UTC. Far from today ΔT is uncertain, by minutes in antiquity and by up to an hour or more by 3000, so clock times and sometimes dates are less certain there. Distances and rankings do not depend on it. Dates before 15 October 1582 are in the Julian calendar. The standard view covers 1900–2100; the advanced view covers AD 1–3000 and loads one file of daily positions per century as needed.</p>
+        <p class="sources"><a href="https://science.nasa.gov/moon/supermoons/">NASA on supermoons</a><a href="https://www.timeanddate.com/astronomy/moon/micro-moon.html">Micromoon definition</a><a href="https://ssd.jpl.nasa.gov/planets/eph_export.html">JPL ephemerides</a><a href="https://rhodesmill.org/skyfield/time.html#ut1-and-downloading-iers-data">Skyfield ΔT</a><a href="https://science.nasa.gov/moon/by-the-numbers/">NASA Earth and Moon sizes</a><a href="https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html">NASA Sun size</a><a href="https://www.solarsystemscope.com/textures/">Solar System Scope textures (CC BY 4.0)</a></p>
       </div>
     </details>
   </main>

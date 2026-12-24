@@ -3,21 +3,47 @@
 const $ = id => document.getElementById(id);
 const day = 86400000, minute = 60000, tau = 2 * Math.PI, radians = Math.PI / 180;
 const km = new Intl.NumberFormat("en-GB", {maximumFractionDigits: 0});
-const dateOnly = new Intl.DateTimeFormat("en-GB", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
-const clockTime = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC"});
+const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// Calendar date of a UT instant (ms after 1970): Julian before 15 October 1582, Gregorian after.
+function civil(ms) {
+  const z = Math.floor(ms / day) + 2440588;
+  const alpha = Math.floor((z - 1867216.25) / 36524.25);
+  const a = z >= 2299161 ? z + 1 + alpha - Math.floor(alpha / 4) : z;
+  const b = a + 1524, c = Math.floor((b - 122.1) / 365.25), d = Math.floor(365.25 * c), e = Math.floor((b - d) / 30.6001);
+  const month = e < 14 ? e - 1 : e - 13;
+  const minutes = Math.floor((ms - Math.floor(ms / day) * day) / minute);
+  return {year: month > 2 ? c - 4716 : c - 4715, month, day: b - d - Math.floor(30.6001 * e),
+    hour: Math.floor(minutes / 60), minute: minutes % 60};
+}
+// ms after 1970 of 00:00 UT on a calendar date, using the same Julian/Gregorian switch.
+function calendarMs(year, month, date = 1) {
+  const gregorian = year > 1582 || year === 1582 && (month > 10 || month === 10 && date >= 15);
+  const y = month > 2 ? year : year - 1, m = month > 2 ? month : month + 12;
+  const century = Math.floor(y / 100);
+  const jd = Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + date
+    + (gregorian ? 2 - century + Math.floor(century / 4) : 0) - 1524.5;
+  return Math.round((jd - 2440587.5) * day);
+}
+const yearLabel = year => year >= 1000 ? String(year) : year > 0 ? `AD ${year}` : `${1 - year} BC`;
+const twoDigits = value => String(value).padStart(2, "0");
+const dateOnly = {format: value => { const c = civil(+value); return `${c.day} ${monthNames[c.month - 1]} ${yearLabel(c.year)}`; }};
+const clockTime = {format: value => { const c = civil(+value); return `${twoDigits(c.hour)}:${twoDigits(c.minute)}`; }};
 const radii = {earth: 6371, moon: 1737.4, sun: 695700};
 const angleDiameter = distance => 2 * Math.asin(radii.moon / distance) / radians * 60;
 const wrap = degrees => ((degrees + 180) % 360 + 360) % 360 - 180;
 const sameInstant = (a, b) => Math.abs(a - b) <= 0.5 / 1440;
 
 const trackStride = 7;
-const events = window.SUPERMOON_EVENTS.map(([epoch, distance, periOffset, perigee, apoOffset, apogee,
-  periAngle, apoAngle, apsides, earthXY, track]) => {
+const catalogue = window.SUPERMOON_DATA;
+const firstYear = catalogue.first, lastYear = catalogue.last;
+const rangeText = `${firstYear === 1 ? "AD 1" : firstYear}–${lastYear}`;
+const events = catalogue.events.map(([epoch, distance, periOffset, perigee, apoOffset, apogee,
+  periAngle, apoAngle, apsides, earthXY, chunk]) => {
   const date = new Date(epoch * minute);
   const span = apogee - perigee;
   return {
-    epoch, date, year: date.getUTCFullYear(), distance, perigee, apogee,
-    periDay: periOffset / 1440, apoDay: apoOffset / 1440, periAngle, apoAngle, apsides, earthXY, track,
+    epoch, date, year: civil(epoch * minute).year, distance, perigee, apogee, chunk, track: null,
+    periDay: periOffset / 1440, apoDay: apoOffset / 1440, periAngle, apoAngle, apsides, earthXY,
     isSuper: distance <= perigee + 0.1 * span,
     isMicro: distance >= apogee - 0.1 * span,
   };
@@ -36,7 +62,35 @@ ranked.forEach((event, index) => { event.rank = index + 1; });
 farthest.forEach((event, index) => { event.farRank = index + 1; });
 const byEpoch = new Map(events.map(event => [event.epoch, event]));
 const yearPicker = $("year"), list = $("ranking-list"), slider = $("timeline");
-for (let year = 2000; year <= 2100; year++) yearPicker.add(new Option(String(year), String(year)));
+yearPicker.min = firstYear;
+yearPicker.max = lastYear;
+const byChunk = new Map();
+for (const event of events) {
+  if (!byChunk.has(event.chunk)) byChunk.set(event.chunk, []);
+  byChunk.get(event.chunk).push(event);
+}
+const trackRequests = new Map();
+// Daily positions live in one file per century, fetched the first time an event in it is opened.
+function loadTracks(chunk) {
+  if (!trackRequests.has(chunk)) {
+    trackRequests.set(chunk, new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = `data/tracks/c${twoDigits(chunk)}.js?v=5`;
+      script.onload = () => {
+        const table = (window.SUPERMOON_TRACKS || {})[chunk] || {};
+        for (const event of byChunk.get(chunk) || []) event.track = table[event.epoch] || null;
+        delete window.SUPERMOON_TRACKS[chunk];
+        resolve();
+      };
+      script.onerror = () => {
+        trackRequests.delete(chunk);
+        reject(new Error(`Could not load ${script.src}`));
+      };
+      document.head.append(script);
+    }));
+  }
+  return trackRequests.get(chunk);
+}
 
 let current = ranked[0], time = 0, playing = false, lastFrame = 0, frameId = 0;
 const pageSize = 100;
@@ -68,7 +122,7 @@ function selectEvent(event) {
   $("event-title").textContent = dateOnly.format(event.date);
   $("rank-badge").textContent = event.isMicro ? `Farthest #${event.farRank}` : `Closest #${event.rank}`;
   $("rank-badge").classList.toggle("micro-badge", event.isMicro);
-  $("rank-badge").title = "Rank among all full moons from 2000 through 2100";
+  $("rank-badge").title = `Rank among all full moons from ${rangeText.replace("–", " through ")}`;
   $("full-distance").textContent = `${km.format(event.distance)} km`;
   $("apsis-label").textContent = event.isMicro ? "Time from apogee" : "Time from perigee";
   $("apsis-offset").textContent = offsetLabel(event);
@@ -82,8 +136,24 @@ function selectEvent(event) {
     if (Number(button.dataset.epoch) === event.epoch) button.setAttribute("aria-current", "true");
     else button.removeAttribute("aria-current");
   }
+  setReady(Boolean(event.track));
   setTime(0);
   window.dispatchEvent(new Event("lunar-event-change"));
+  if (!event.track) {
+    loadTracks(event.chunk).then(() => {
+      if (current !== event) return;
+      setReady(Boolean(event.track));
+      setTime(time);
+    }, () => {
+      if (current === event) $("sim-time").textContent = "Orbit data could not be loaded. Reload to try again.";
+    });
+  }
+}
+
+// Until an event's daily positions arrive, only the full Moon itself can be shown.
+function setReady(ready) {
+  for (const id of ["play", "timeline", "jump-perigee", "jump-apogee", "jump-full"]) $(id).disabled = !ready;
+  orbit.classList.toggle("waiting", !ready);
 }
 
 function makeRow(event) {
@@ -152,6 +222,9 @@ function interpolate(track, offset, field, angular) {
 }
 
 function motion() {
+  if (!current.track) {
+    return {direction: 0, sun: Math.PI, elongation: Math.PI, distance: current.distance, illumination: 1};
+  }
   const atFull = sameInstant(time, 0), atPerigee = sameInstant(time, current.periDay), atApogee = sameInstant(time, current.apoDay);
   const direction = atFull ? 0 : atPerigee ? current.periAngle * radians : atApogee
     ? current.apoAngle * radians : interpolate(current.track, time, 0, true);
@@ -221,6 +294,10 @@ function diagramLabel(text, x, y, color) {
 }
 
 function drawScaledOrbit(position, width, height) {
+  if (!current.track) {
+    diagramLabel("Loading orbit data…", width / 2, height / 2, "#c9d9ef");
+    return;
+  }
   const solar = $("extent").value === "solar";
   const sunRange = interpolate(current.track, time, 6, false);
   const sunAngle = Math.PI + interpolate(current.track, time, 5, true);
@@ -430,7 +507,7 @@ function setTime(offset) {
   time = Math.min(15, Math.max(-15, offset));
   slider.value = time;
   const moment = new Date(current.epoch * minute + time * day);
-  const label = `${dateOnly.format(moment)} · ${clockTime.format(moment)} UTC`;
+  const label = `${dateOnly.format(moment)} · ${clockTime.format(moment)} UT${current.track ? "" : " · loading orbit…"}`;
   $("sim-time").textContent = label;
   slider.setAttribute("aria-valuetext", label);
   $("jump-full").classList.toggle("active", sameInstant(time, 0));
@@ -452,7 +529,7 @@ function setTime(offset) {
 }
 
 function frame(now) {
-  if (!playing) return;
+  if (!playing || !current.track) return;
   if (lastFrame) setTime(time + Math.min(.1, (now - lastFrame) / 1000) * 2);
   lastFrame = now;
   if (time >= 15) setPlaying(false);
@@ -553,6 +630,27 @@ list.addEventListener("click", event => {
   selectEvent(byEpoch.get(Number(button.dataset.epoch)));
 });
 document.querySelector(".method-link").addEventListener("click", () => { $("method").open = true; });
+$("range-label").textContent = rangeText;
+document.title = `Supermoon Explorer · ${rangeText}`;
+$("range-default").setAttribute("aria-pressed", String(!window.SUPERMOON_ADVANCED));
+$("range-all").setAttribute("aria-pressed", String(Boolean(window.SUPERMOON_ADVANCED)));
+$("load-status").textContent = "";
+$("range-default").addEventListener("click", () => {
+  if (window.SUPERMOON_ADVANCED) location.search = "";
+});
+$("range-all").addEventListener("click", () => {
+  if (window.SUPERMOON_ADVANCED) return;
+  const dialog = $("range-dialog");
+  if (typeof dialog.showModal !== "function") {
+    location.search = "?range=all";
+    return;
+  }
+  dialog.returnValue = "";
+  dialog.showModal();
+});
+$("range-dialog").addEventListener("close", () => {
+  if ($("range-dialog").returnValue === "load") location.search = "?range=all";
+});
 new ResizeObserver(draw).observe(orbit);
 selectEvent(current);
 applyFilters(false);

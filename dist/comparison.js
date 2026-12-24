@@ -8,8 +8,7 @@
   const micros = farthest.filter(event => event.isMicro);
   const mixed = [...supers, ...micros];
   const pinKey = "supermoon-explorer-pins";
-  const allStart = Date.UTC(2000, 0, 1), allEnd = Date.UTC(2101, 0, 1);
-  const monthLabel = new Intl.DateTimeFormat("en-GB", {month: "short", timeZone: "UTC"});
+  const allStart = calendarMs(firstYear, 1), allEnd = calendarMs(lastYear + 1, 1);
   let pins = new Set();
   try {
     const saved = JSON.parse(localStorage.getItem(pinKey) ?? "[]");
@@ -18,12 +17,13 @@
     // Comparisons still work when a browser disables local storage.
   }
 
-  for (let year = 2000; year <= 2100; year++) {
-    fromYear.add(new Option(String(year), String(year)));
-    toYear.add(new Option(String(year), String(year)));
+  for (const input of [fromYear, toYear]) {
+    input.min = firstYear;
+    input.max = lastYear;
   }
-  fromYear.value = "2000";
-  toYear.value = "2100";
+  fromYear.value = String(Math.max(firstYear, 1900));
+  toYear.value = String(Math.min(lastYear, 2100));
+  const yearOf = input => Math.min(lastYear, Math.max(firstYear, Math.round(Number(input.value) || firstYear)));
 
   let displayed = [], highlighted = null, view = "solar", hasMicros = false, hasNonMicro = false;
   const plots = new Map();
@@ -68,7 +68,7 @@
 
   function renderGroup() {
     const selectedYear = Number(yearPicker.value) || current.year;
-    const firstYear = Number(fromYear.value), lastYear = Number(toYear.value);
+    const fromValue = yearOf(fromYear), toValue = yearOf(toYear);
     const pool = {super: supers, micro: micros, both: mixed, all: events}[kind.value];
     const paired = kind.value === "both" || kind.value === "all";
     const leaders = count => paired ? [...supers.slice(0, count), ...micros.slice(0, count)] : pool.slice(0, count);
@@ -78,7 +78,7 @@
       year: () => pool.filter(event => event.year === selectedYear),
       top10: () => leaders(10),
       top100: () => leaders(100),
-      years: () => pool.filter(event => event.year >= firstYear && event.year <= lastYear),
+      years: () => pool.filter(event => event.year >= fromValue && event.year <= toValue),
       all: () => pool.slice(),
     };
     displayed = groups[group.value]().sort((a, b) => a.epoch - b.epoch);
@@ -287,8 +287,8 @@
   }
 
   function chartRange() {
-    if (group.value === "all") return [2000, 2100];
-    if (group.value === "years") return [Number(fromYear.value), Number(toYear.value)];
+    if (group.value === "all") return [firstYear, lastYear];
+    if (group.value === "years") return [yearOf(fromYear), yearOf(toYear)];
     if (displayed.length) return [displayed[0].year, displayed.at(-1).year];
     return [current.year, current.year];
   }
@@ -296,8 +296,8 @@
   function drawHistory() {
     const {pen, w, h} = canvasContext(history);
     const left = 58, right = w - 16, top = 20, bottom = h - 29;
-    const [firstYear, lastYear] = chartRange();
-    const start = Date.UTC(firstYear, 0, 1), end = Date.UTC(lastYear + 1, 0, 1);
+    const [startYear, endYear] = chartRange();
+    const start = calendarMs(startYear, 1), end = calendarMs(endYear + 1, 1);
     const combined = hasMicros && hasNonMicro, solar = view === "solar", sun = view === "sun";
     const maxAngle = Math.max(15, ...displayed.map(event => Math.abs(apsisOffset(event))));
     const step = maxAngle <= 60 ? 15 : 45;
@@ -326,15 +326,17 @@
     const tick = value => {
       const lineX = x(value);
       segment(pen, [lineX, top], [lineX, bottom], "#304057", [3, 4]);
-      const text = firstYear === lastYear ? monthLabel.format(value) : String(new Date(value).getUTCFullYear());
+      const text = startYear === endYear ? monthNames[civil(value).month - 1] : yearLabel(civil(value).year);
       pen.fillText(text, lineX, bottom + 15);
     };
-    if (firstYear === lastYear) {
-      for (let month = 0; month < 12; month += 3) tick(Date.UTC(firstYear, month, 1));
+    if (startYear === endYear) {
+      for (let month = 1; month <= 12; month += 3) tick(calendarMs(startYear, month));
     } else {
       const maxTicks = Math.max(3, Math.floor((right - left) / 66));
-      const interval = [1, 2, 5, 10, 20, 25, 50].find(n => (lastYear + 1 - firstYear) / n <= maxTicks) ?? 50;
-      for (let year = firstYear; year <= lastYear; year += interval) tick(Date.UTC(year, 0, 1));
+      const interval = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find(n => (endYear + 1 - startYear) / n <= maxTicks) ?? 1000;
+      for (let year = Math.ceil(startYear / interval) * interval; year <= endYear; year += interval) {
+        if (year >= startYear) tick(calendarMs(year, 1));
+      }
     }
     const points = displayed.map(event => {
       const angle = solar ? solarLongitude(event) : sun ? sunAngle(event)
@@ -446,11 +448,13 @@
     $(id).addEventListener("click", () => { view = mode; renderGroup(); });
   }
   fromYear.addEventListener("change", () => {
-    if (Number(fromYear.value) > Number(toYear.value)) toYear.value = fromYear.value;
+    fromYear.value = yearOf(fromYear);
+    if (yearOf(fromYear) > yearOf(toYear)) toYear.value = fromYear.value;
     renderGroup();
   });
   toYear.addEventListener("change", () => {
-    if (Number(toYear.value) < Number(fromYear.value)) fromYear.value = toYear.value;
+    toYear.value = yearOf(toYear);
+    if (yearOf(toYear) < yearOf(fromYear)) fromYear.value = toYear.value;
     renderGroup();
   });
   window.addEventListener("lunar-event-change", renderGroup);
