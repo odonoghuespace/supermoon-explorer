@@ -22,6 +22,14 @@ const events = window.SUPERMOON_EVENTS.map(([epoch, distance, periOffset, perige
     isMicro: distance >= apogee - 0.1 * span,
   };
 });
+// The Sun's direction from Earth at full phase, measured anticlockwise from the lunar perigee direction.
+// The apse line is the mean of the bracketing perigee and the direction opposite the bracketing apogee.
+const apseAxis = event => event.periAngle + wrap(event.apoAngle - 180 - event.periAngle) / 2;
+const sunAngle = event => ((180 - apseAxis(event)) % 360 + 360) % 360;
+function sunSide(event) {
+  const fromApogee = Math.abs(wrap(sunAngle(event) - 180));
+  return fromApogee <= 90 ? `${Math.round(fromApogee)}° from apogee end` : `${Math.round(180 - fromApogee)}° from perigee end`;
+}
 const ranked = events.slice().sort((a, b) => a.distance - b.distance || a.epoch - b.epoch);
 const farthest = events.slice().sort((a, b) => b.distance - a.distance || a.epoch - b.epoch);
 ranked.forEach((event, index) => { event.rank = index + 1; });
@@ -65,6 +73,7 @@ function selectEvent(event) {
   $("apsis-label").textContent = event.isMicro ? "Time from apogee" : "Time from perigee";
   $("apsis-offset").textContent = offsetLabel(event);
   $("diameter").textContent = `${angleDiameter(event.distance).toFixed(2)} arcmin`;
+  $("sun-apse").textContent = sunSide(event);
   $("perigee-marker").style.left = `${(event.periDay + 15) * 100 / 30}%`;
   const apogeeInWindow = Math.abs(event.apoDay) <= 15;
   $("apogee-marker").hidden = $("jump-apogee").hidden = !apogeeInWindow;

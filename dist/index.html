@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#0c1018">
   <meta name="description" content="Animate and compare supermoons and micromoons around Earth and around the Sun, from 2000 through 2100.">
   <title>Supermoon Explorer · 2000–2100</title>
-  <link rel="stylesheet" href="style.css?v=3">
-  <script defer src="events.js?v=3"></script>
-  <script defer src="app.js?v=3"></script>
-  <script defer src="comparison.js?v=3"></script>
+  <link rel="stylesheet" href="style.css?v=4">
+  <script defer src="events.js?v=4"></script>
+  <script defer src="app.js?v=4"></script>
+  <script defer src="comparison.js?v=4"></script>
 </head>
 <body>
   <main class="shell">
@@ -85,6 +85,7 @@
           <div><span>Full Moon distance</span><strong id="full-distance"></strong></div>
           <div><span id="apsis-label">Time from perigee</span><strong id="apsis-offset"></strong></div>
           <div><span>Apparent diameter</span><strong id="diameter"></strong></div>
+          <div><span>Sun vs apse line</span><strong id="sun-apse" title="Angle between the Sun and the Moon’s line of apsides at full phase"></strong></div>
         </div>
       </section>
 
@@ -130,6 +131,7 @@
         <div class="view-options" role="group" aria-label="Orbit being compared">
           <button type="button" id="compare-solar" aria-pressed="true">Earth around Sun</button>
           <button type="button" id="compare-lunar" aria-pressed="false">Moon around Earth</button>
+          <button type="button" id="compare-sun" aria-pressed="false">Sun vs Moon’s orbit</button>
         </div>
       </header>
       <div class="comparison-filters">
@@ -139,6 +141,7 @@
             <option value="super">Supermoons</option>
             <option value="micro">Micromoons</option>
             <option value="both" selected>Both types</option>
+            <option value="all">All full moons</option>
           </select>
           <label for="event-group">Events</label>
           <select id="event-group">
@@ -154,13 +157,18 @@
             <label for="from-year">From</label><select id="from-year"></select>
             <label for="to-year">To</label><select id="to-year"></select>
           </div>
+          <label for="colour-by">Colour</label>
+          <select id="colour-by">
+            <option value="type" selected>By type</option>
+            <option value="date">By date</option>
+          </select>
           <button type="button" id="clear-pins" hidden>Clear pins</button>
         </div>
       </div>
       <div class="comparison-summary">
         <span id="group-summary" aria-live="polite"></span>
-        <span class="shape-key" id="shape-key" hidden><span>● Supermoon</span><span>◆ Micromoon</span></span>
-        <span class="gradient-key"><span>Earlier</span><span class="gradient-swatch"></span><span>Later</span></span>
+        <span class="shape-key" id="shape-key" hidden><span><i class="key-super">●</i> Supermoon</span><span><i class="key-micro">◆</i> Micromoon</span><span id="other-key"><i class="key-other">•</i> Other full moon</span></span>
+        <span class="gradient-key" id="gradient-key"><span>Earlier</span><span class="gradient-swatch"></span><span>Later</span></span>
       </div>
       <div class="comparison-plots">
         <figure>
@@ -169,9 +177,14 @@
           <figcaption id="orbit-position-caption">Each point marks Earth’s position at the time of an event.</figcaption>
         </figure>
         <figure>
-          <h3>Position over time</h3>
+          <h3 id="history-title">Position over time</h3>
           <canvas id="event-history" tabindex="0" aria-label="Earth’s position in its solar orbit plotted by date. Use the arrow keys to select an event."></canvas>
           <figcaption id="history-caption">The month labels mark the equinox and solstice directions.</figcaption>
+        </figure>
+        <figure class="wide-plot" id="distance-figure" hidden>
+          <h3>Full Moon distance against the Sun’s direction (measured from perigee)</h3>
+          <canvas id="sun-distance" tabindex="0" aria-label="Full Moon distance plotted against the Sun’s angle from the lunar perigee direction. Use the arrow keys to select an event."></canvas>
+          <figcaption>The closest full moons come when the Sun lines up behind apogee, so the full Moon sits at perigee. The farthest come with the Sun behind perigee. Both happen when the apse line points at the Sun, which is when the Moon’s orbit is most stretched.</figcaption>
         </figure>
       </div>
       <footer class="comparison-footer">
@@ -191,6 +204,7 @@
         <p>Here a supermoon is a full Moon in the closest 10% of the distance range between its bracketing perigee and apogee. A micromoon is in the farthest 10%. The cutoffs vary by orbit. The rankings use centre-to-centre distance at full phase, from nearest for supermoons and from farthest for micromoons.</p>
         <p><strong>Exaggerated</strong> enlarges the bodies and stretches the oval. <strong>True scale</strong> uses the same kilometres per pixel for sizes and distances in a projection onto the ecliptic. In the Sun-to-Moon frame, Earth and Moon are smaller than a pixel, so a crosshair shows their location. Most full moons pass above or below Earth’s shadow.</p>
         <p>The Earth-around-Sun comparison plots Earth’s heliocentric position in the ecliptic of date at full phase. In the Moon-around-Earth comparison, supermoons are placed by their angular offset from perigee and micromoons by their offset from apogee. The shared lunar oval is schematic.</p>
+        <p><strong>Sun vs Moon’s orbit</strong> turns each full Moon so the Moon’s line of apsides is fixed, perigee to the right, and plots the Sun’s direction from Earth. The apse line is the average of the bracketing perigee direction and the direction opposite the bracketing apogee, which can differ by up to about 30°. The Sun moves round this line once every 411.8 days, the full-moon cycle, so supermoon seasons come about a month and a half later each year.</p>
         <p>Full phase is the instant the apparent geocentric ecliptic longitudes differ by 180°. Distances and apsides use JPL DE440s. The timeline interpolates daily positions. Future UTC times use the currently known leap-second history.</p>
         <p class="sources"><a href="https://science.nasa.gov/moon/supermoons/">NASA on supermoons</a><a href="https://www.timeanddate.com/astronomy/moon/micro-moon.html">Micromoon definition</a><a href="https://ssd.jpl.nasa.gov/planets/eph_export.html">JPL ephemerides</a><a href="https://science.nasa.gov/moon/by-the-numbers/">NASA Earth and Moon sizes</a><a href="https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html">NASA Sun size</a><a href="https://www.solarsystemscope.com/textures/">Solar System Scope textures (CC BY 4.0)</a></p>
       </div>

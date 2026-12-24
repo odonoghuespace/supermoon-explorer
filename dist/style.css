@@ -83,7 +83,7 @@ figcaption { color: #a9b5c8; font-size: .81rem; display: flex; align-items: cent
 .timeline-apogee { background: #a7d5ff; }
 .timeline-full { left: 50%; background: #ced7e9; opacity: .65; }
 .time-labels { display: flex; justify-content: space-between; color: var(--muted); font: .76rem var(--mono); margin-top: .08rem; }
-.stats { display: grid; grid-template-columns: 1fr 1.04fr .97fr; border-top: 1px solid var(--line); background: #141b27; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); background: #141b27; }
 .stats > div { padding: .85rem .65rem .92rem 1.18rem; }
 .stats > div + div { border-left: 1px solid var(--line); }
 .stats span { display: block; color: var(--muted); font-size: .82rem; }
@@ -165,4 +165,16 @@ figcaption { color: #a9b5c8; font-size: .81rem; display: flex; align-items: cent
   .comparison-header, .comparison-summary, .comparison-footer, .comparison-filters { padding-inline: .8rem; }
   .comparison-plots { grid-template-columns: minmax(0, 1fr); }
   .comparison-plots figure + figure { border-left: 0; border-top: 1px solid var(--line); }
+}
+.key-super, .key-micro, .key-other { font-style: normal; }
+.key-super { color: #ffb45e; }
+.key-micro { color: #6fb6ff; }
+.key-other { color: #9aa5b6; }
+.comparison-plots .wide-plot { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
+.comparison-plots .wide-plot[hidden] { display: none; }
+.comparison[data-view=sun] #aligned-orbit, .comparison[data-view=sun] #event-history { height: clamp(260px, 28vw, 330px); }
+@media (max-width: 680px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats > div:nth-child(3) { border-left: 0; }
+  .stats > div:nth-child(n+3) { border-top: 1px solid var(--line); }
 }

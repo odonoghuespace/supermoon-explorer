@@ -6,7 +6,7 @@ The catalog covers all 1,249 full moons between 1 January 2000 and 31 December 2
 
 Switch between an exaggerated teaching diagram and a true-scale projection onto the ecliptic. The true-scale frames fit the Earth–Moon system or the Sun through the Moon. Daily JPL positions supply the animation and are interpolated between samples.
 
-The Earth-around-Sun comparison uses the heliocentric position of Earth in the ecliptic of date at full phase. The Moon-around-Earth comparison shows offsets from perigee for supermoons and apogee for micromoons. Both plots can compare a single event, pinned events, a year, a custom year range, the top 10 or 100 of either type, or all events of either or both types. Pins stay in the browser.
+The Earth-around-Sun comparison uses the heliocentric position of Earth in the ecliptic of date at full phase. The Moon-around-Earth comparison shows offsets from perigee for supermoons and apogee for micromoons. The Sun-vs-Moon's-orbit comparison holds the lunar apse line still, perigee to the right, and plots the Sun's direction from Earth at each full Moon. It also plots that angle by date, which shows the 411.8-day full-moon cycle, and the full Moon distance against it. The apse line is the mean of the bracketing perigee direction and the direction opposite the bracketing apogee. Every view can show supermoons, micromoons, both, or all full moons, coloured by type or by date. Both plots can compare a single event, pinned events, a year, a custom year range, the top 10 or 100 of either type, or all events of either or both types. Pins stay in the browser.
 
 Regenerate the browser data with Python, NumPy and Skyfield and the [JPL DE440s kernel](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp).
 
