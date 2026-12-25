@@ -435,6 +435,7 @@
   function savePins() {
     try { localStorage.setItem(pinKey, JSON.stringify([...pins])); } catch {}
     renderGroup();
+    window.dispatchEvent(new Event("lunar-pins-change"));
   }
 
   $("pin-event").addEventListener("click", () => {

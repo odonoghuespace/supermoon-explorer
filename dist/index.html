@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0c1018">
   <meta name="description" content="Animate and compare supermoons and micromoons around Earth and around the Sun, from 1900 through 2100, or from AD 1 through 3000.">
   <title>Supermoon Explorer · 1900–2100</title>
-  <link rel="stylesheet" href="style.css?v=5">
-  <script src="loader.js?v=7"></script>
+  <link rel="stylesheet" href="style.css?v=8">
+  <script src="loader.js?v=8"></script>
 </head>
 <body class="loading">
   <main class="shell">
@@ -18,6 +18,7 @@
         <p class="intro">A full Moon near perigee is a supermoon. A full Moon near apogee is a micromoon. Pick a date to see the alignment unfold.</p>
       </div>
       <nav class="page-links" aria-label="Explorer sections">
+        <a href="#sizes">Compare sizes</a>
         <a href="#comparison">Compare events</a>
         <a class="method-link" href="#method">Data &amp; method</a>
         <div class="range-switch" role="group" aria-label="Date range">
@@ -53,29 +54,32 @@
           </div>
         </header>
         <div class="view-toolbar">
-          <div class="view-options" role="group" aria-label="Diagram scale">
-            <button type="button" id="diagram-view" aria-pressed="true">Exaggerated</button>
-            <button type="button" id="true-view" aria-pressed="false">True scale</button>
+          <div class="view-options" role="group" aria-label="View">
+            <button type="button" id="view-earth" aria-pressed="true" title="Earth at the centre; orbit stretched and bodies enlarged">Earth fixed</button>
+            <button type="button" id="view-sun" aria-pressed="false" title="Sun at the centre; Earth on its orbit with an enlarged lunar orbit">Sun fixed</button>
+            <button type="button" id="view-true" aria-pressed="false" title="Real sizes and distances, with a camera you can zoom and pan">True scale</button>
           </div>
           <div class="view-options" role="group" aria-label="Overlays">
             <button type="button" id="show-distance" aria-pressed="false" title="Show the Earth–Moon distance on the animation">Earth–Moon distance</button>
           </div>
           <div class="true-controls" id="true-controls" hidden>
-            <label for="extent">Frame</label>
-            <select id="extent">
-              <option value="lunar">Earth–Moon</option>
-              <option value="solar">Sun to Moon</option>
+            <label for="lock">Follow</label>
+            <select id="lock">
+              <option value="earth">Earth</option>
+              <option value="moon">Moon</option>
+              <option value="sun">Sun</option>
+              <option value="bary">Earth–Moon barycentre</option>
             </select>
-            <button id="zoom-out" type="button" aria-label="Zoom out" disabled>−</button>
-            <output id="zoom-level" aria-label="Zoom level">1×</output>
+            <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+            <output id="zoom-level" aria-label="Width of the view" title="Width of the view"></output>
             <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
-            <button id="reset-view" type="button" disabled>Reset</button>
+            <button id="reset-view" type="button" title="Centre on the followed body at its default zoom (or double-click the view)">Reset</button>
           </div>
         </div>
         <figure class="diagram">
           <canvas id="orbit" role="img" aria-label="Top-down Sun, Earth and Moon with an exaggerated elliptical lunar orbit."></canvas>
           <figcaption>
-            <span id="diagram-caption"><span class="legend-line"></span> Lunar orbit exaggerated <span class="legend-dot"></span> Perigee</span>
+            <span id="diagram-caption"></span>
             <span id="true-caption" hidden></span>
           </figcaption>
         </figure>
@@ -93,11 +97,28 @@
             <div class="timeline-marks" aria-hidden="true">
               <span class="timeline-perigee" id="perigee-marker"></span>
               <span class="timeline-apogee" id="apogee-marker"></span>
-              <span class="timeline-full"></span>
+              <span class="timeline-full" id="full-marker"></span>
+              <span id="replay-marks"></span>
             </div>
             <input type="range" id="timeline" min="-15" max="15" step="any" value="0" aria-label="Time relative to the full Moon">
           </div>
-          <div class="time-labels"><span>−15 days</span><span>Full Moon</span><span>+15 days</span></div>
+          <div class="time-labels"><span id="time-start">−15 days</span><span id="time-mid">Full Moon</span><span id="time-end">+15 days</span></div>
+          <div class="replay-row">
+            <button type="button" id="replay" aria-pressed="false" title="Play the lunar orbits (full Moon to full Moon) before and after this one">Replay orbits</button>
+            <label for="replay-before">Before</label>
+            <input type="number" id="replay-before" class="orbit-input" min="0" max="13" value="2" inputmode="numeric" title="Orbits before the selected full Moon">
+            <label for="replay-after">After</label>
+            <input type="number" id="replay-after" class="orbit-input" min="0" max="13" value="2" inputmode="numeric" title="Orbits after the selected full Moon">
+            <label for="speed" class="speed-label">Speed</label>
+            <select id="speed">
+              <option value="1">1 day/s</option>
+              <option value="2" selected>2 days/s</option>
+              <option value="5">5 days/s</option>
+              <option value="10">10 days/s</option>
+              <option value="20">20 days/s</option>
+            </select>
+          </div>
+          <ol id="replay-strip" class="replay-strip" aria-label="Full moons in the replay" hidden></ol>
         </div>
         <div class="stats" aria-label="Selected full Moon measurements">
           <div><span>Full Moon distance</span><strong id="full-distance"></strong></div>
@@ -139,6 +160,23 @@
         </section>
       </aside>
     </div>
+
+    <section class="card sizes" id="sizes" aria-labelledby="sizes-title">
+      <header class="sizes-header">
+        <div>
+          <h2 id="sizes-title">Size in the sky</h2>
+          <p>Two full moons drawn at their true relative size, as seen from Earth’s centre.</p>
+        </div>
+        <div class="sizes-controls">
+          <label for="size-a">Left</label>
+          <select id="size-a"></select>
+          <label for="size-b">Right</label>
+          <select id="size-b"></select>
+        </div>
+      </header>
+      <canvas id="size-canvas" role="img"></canvas>
+      <p id="size-summary" class="size-summary" aria-live="polite"></p>
+    </section>
 
     <section class="card comparison" id="comparison" aria-labelledby="comparison-title">
       <header class="comparison-header">
@@ -220,7 +258,9 @@
       <div class="method-body">
         <p>The Moon is full when it lies opposite the Sun in our sky. <strong>Perigee</strong> is the closest point of its oval orbit, and <strong>apogee</strong> is the farthest. When full phase falls near perigee, the smaller distance gives the Moon a larger apparent diameter.</p>
         <p>Here a supermoon is a full Moon in the closest 10% of the distance range between its bracketing perigee and apogee. A micromoon is in the farthest 10%. The cutoffs vary by orbit. The rankings use centre-to-centre distance at full phase, from nearest for supermoons and from farthest for micromoons.</p>
-        <p><strong>Exaggerated</strong> enlarges the bodies and stretches the oval. <strong>True scale</strong> uses the same kilometres per pixel for sizes and distances in a projection onto the ecliptic. In the Sun-to-Moon frame, Earth and Moon are smaller than a pixel, so a crosshair shows their location. Most full moons pass above or below Earth’s shadow.</p>
+        <p><strong>Earth fixed</strong> enlarges the bodies and stretches the oval. <strong>Sun fixed</strong> keeps the Sun at the centre and enlarges the Moon’s orbit about 75 times, which makes the Moon’s path loop; at true scale the Moon’s path around the Sun never loops. <strong>True scale</strong> uses the same kilometres per pixel for sizes and distances in a projection onto the ecliptic. It follows Earth, the Moon, the Sun or the Earth–Moon barycentre; scroll or pinch to zoom from a close-up of the Moon out to Earth’s whole orbit, and drag to pan. Bodies smaller than a pixel are marked with a crosshair. Most full moons pass above or below Earth’s shadow.</p>
+        <p>Earth and the Moon are drawn as seen from above the ecliptic. Earth’s north pole is tipped 23.4° and it turns once a sidereal day, set by Greenwich sidereal time; the Moon keeps its near side toward Earth. <strong>Replay orbits</strong> plays from a chosen number of full moons before the selected one to a number after, joining each month’s daily positions, so you can watch the Sun’s direction swing round the Moon’s orbit and the full moons close in on perigee.</p>
+        <p><strong>Size in the sky</strong> compares apparent diameters from Earth’s centre, which scale as one over distance; brightness scales as one over distance squared. Averages use every full Moon in the loaded range.</p>
         <p>The Earth-around-Sun comparison plots Earth’s heliocentric position in the ecliptic of date at full phase. In the Moon-around-Earth comparison, supermoons are placed by their angular offset from perigee and micromoons by their offset from apogee. The shared lunar oval is schematic.</p>
         <p><strong>Sun vs Moon’s orbit</strong> turns each full Moon so the Moon’s line of apsides is fixed, perigee to the right, and plots the Sun’s direction from Earth. The apse line is the average of the bracketing perigee direction and the direction opposite the bracketing apogee, which can differ by up to about 30°. The Sun moves round this line once every 411.8 days, the full-moon cycle, so supermoon seasons come about a month and a half later each year.</p>
         <p>Full phase is the instant the apparent geocentric ecliptic longitudes differ by 180°. Positions come from JPL DE441. The timeline interpolates daily positions. Times are UT (UT1), using Skyfield’s model of Earth’s slowing spin (ΔT); this is also the best forecast of future UTC. Far from today ΔT is uncertain, by minutes in antiquity and by up to an hour or more by 3000, so clock times and sometimes dates are less certain there. Distances and rankings do not depend on it. Dates before 15 October 1582 are in the Julian calendar. The standard view covers 1900–2100; the advanced view covers AD 1–3000 and loads one file of daily positions per century as needed.</p>
