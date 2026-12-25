@@ -191,6 +191,7 @@
 
   function drawAligned() {
     const {pen, w, h} = canvasContext(aligned);
+    if (!w || !h) return;
     const a = Math.min(w * .32, (h / 2 - 22) / .85);
     const e = .53, cx = w / 2 + a * e, cy = h / 2;
     const coords = theta => {
@@ -220,6 +221,7 @@
 
   function drawSolar() {
     const {pen, w, h} = canvasContext(aligned);
+    if (!w || !h) return;
     const center = [w / 2, h / 2], scale = Math.min(w / 2 - 44, h / 2 - 24);
     const point = (x, y) => [center[0] + x * scale, center[1] - y * scale];
     circle(pen, ...center, scale);
@@ -244,6 +246,7 @@
   // The Sun's direction from Earth in a frame that holds the lunar perigee to the right.
   function drawSunFrame() {
     const {pen, w, h} = canvasContext(aligned);
+    if (!w || !h) return;
     const cx = w / 2, cy = h / 2 - 6;
     const ring = Math.max(40, Math.min(w / 2 - 20, h / 2 - 26));
     const lanes = {super: ring * .8, other: ring * .9, micro: ring};
@@ -295,6 +298,7 @@
 
   function drawHistory() {
     const {pen, w, h} = canvasContext(history);
+    if (!w || !h) return;
     const left = 58, right = w - 16, top = 20, bottom = h - 29;
     const [startYear, endYear] = chartRange();
     const start = calendarMs(startYear, 1), end = calendarMs(endYear + 1, 1);

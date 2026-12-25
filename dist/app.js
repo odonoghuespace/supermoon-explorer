@@ -398,7 +398,8 @@ function drawOrbit(position) {
   }
 
   const earth = [width * .57, height * .51];
-  const a = Math.min(width * .237, (height * .5 - 25) / 1.56), e = .56;
+  // Real eccentricity is about 0.055; 0.3 keeps the oval visible without overdoing it.
+  const e = .3, a = Math.min(width * .37, height * .5 - 25) / (1 + e);
   const axis = current.periAngle * radians;
   const coords = (direction, radius) => [earth[0] + Math.cos(direction) * radius, earth[1] - Math.sin(direction) * radius];
   const onOrbit = direction => coords(direction, a * (1 - e * e) / (1 + e * Math.cos(direction - axis)));
@@ -467,8 +468,14 @@ function drawOrbit(position) {
   const nearbyMoon = Math.abs(moon[0] - earth[0]) < 64 && Math.abs(moon[1] - earth[1]) < 30;
   const earthLabelY = nearbyMoon ? Math.max(earth[1] + earthRadius + 15, moon[1] + moonRadius + 29) : earth[1] + earthRadius + 15;
   diagramLabel("Earth", earth[0], earthLabelY, "#c9d9ef");
-  diagramLabel("Perigee", perigee[0], perigee[1] - 23, "#ffcb86");
-  diagramLabel("Apogee", apogee[0], apogee[1] - 16, "#b6c8e4");
+  // Apsis labels sit just outside the orbit, pushed further out when the Moon is on top of them.
+  const apsisLabel = (text, point, direction, color) => {
+    const near = Math.hypot(moon[0] - point[0], moon[1] - point[1]) < moonRadius + 26;
+    const reach = 13 + Math.abs(Math.cos(direction)) * 26 + (near ? moonRadius * 2 + 4 : 0);
+    diagramLabel(text, point[0] + Math.cos(direction) * reach, point[1] - Math.sin(direction) * reach, color);
+  };
+  apsisLabel("Perigee", perigee, axis, "#ffcb86");
+  apsisLabel("Apogee", apogee, axis + Math.PI, "#b6c8e4");
   diagramLabel(sameInstant(time, 0) ? "Full Moon" : "Moon", moon[0], moon[1] + moonRadius + 13, "#eef0f2");
 }
 
