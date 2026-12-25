@@ -293,6 +293,29 @@ function diagramLabel(text, x, y, color) {
   ctx.restore();
 }
 
+// Optional overlay: a measuring line between the Earth and Moon (centre to centre) with the distance in km.
+let showDistance = false;
+try { showDistance = localStorage.getItem("supermoon-show-distance") === "1"; } catch {}
+
+function drawDistance(earth, moon, distance, earthRadius, moonRadius, gap = 12) {
+  const dx = moon[0] - earth[0], dy = moon[1] - earth[1], length = Math.hypot(dx, dy);
+  const text = `${km.format(distance)} km`;
+  if (length < earthRadius + moonRadius + 30) {
+    // Too close on screen for a line (e.g. Sun-to-Moon frame): label beside Earth instead.
+    diagramLabel(`Earth–Moon ${text}`, earth[0], earth[1] - Math.max(earthRadius, 4) - 30, "#9fd8c4");
+    return;
+  }
+  const ux = dx / length, uy = dy / length;
+  let nx = uy, ny = -ux;
+  if (ny > 0) [nx, ny] = [-nx, -ny];
+  const offset = Math.max(earthRadius, moonRadius) + gap;
+  const start = [earth[0] + ux * (earthRadius + 3) + nx * offset, earth[1] + uy * (earthRadius + 3) + ny * offset];
+  const end = [moon[0] - ux * (moonRadius + 3) + nx * offset, moon[1] - uy * (moonRadius + 3) + ny * offset];
+  segment(ctx, start, end, "#9fd8c4");
+  for (const [x, y] of [start, end]) segment(ctx, [x - nx * 5, y - ny * 5], [x + nx * 5, y + ny * 5], "#9fd8c4");
+  diagramLabel(text, (start[0] + end[0]) / 2 + nx * 13, (start[1] + end[1]) / 2 + ny * 13, "#bfeedd");
+}
+
 function drawScaledOrbit(position, width, height) {
   if (!current.track) {
     diagramLabel("Loading orbit data…", width / 2, height / 2, "#c9d9ef");
@@ -365,6 +388,7 @@ function drawScaledOrbit(position, width, height) {
       : sameInstant(time, 0) ? "Full Moon" : "Moon";
     diagramLabel(caption, point[0], point[1] + Math.max(radius, 4) + 13, color);
   }
+  if (showDistance && visible(earth, -20)) drawDistance(earth, moon, position.distance, radii.earth * px, radii.moon * px, 28);
 
   const maxScale = Math.min(width * .24, 135) / px;
   const power = 10 ** Math.floor(Math.log10(maxScale));
@@ -472,11 +496,15 @@ function drawOrbit(position) {
   const apsisLabel = (text, point, direction, color) => {
     const near = Math.hypot(moon[0] - point[0], moon[1] - point[1]) < moonRadius + 26;
     const reach = 13 + Math.abs(Math.cos(direction)) * 26 + (near ? moonRadius * 2 + 4 : 0);
-    diagramLabel(text, point[0] + Math.cos(direction) * reach, point[1] - Math.sin(direction) * reach, color);
+    let x = point[0] + Math.cos(direction) * reach, y = point[1] - Math.sin(direction) * reach;
+    // If that lands on the Sun, put the label above the point instead.
+    if (Math.abs(x - sun[0]) < sunRadius + 34 && Math.abs(y - sun[1]) < sunRadius + 10) [x, y] = [point[0], point[1] - 17];
+    diagramLabel(text, x, y, color);
   };
   apsisLabel("Perigee", perigee, axis, "#ffcb86");
   apsisLabel("Apogee", apogee, axis + Math.PI, "#b6c8e4");
   diagramLabel(sameInstant(time, 0) ? "Full Moon" : "Moon", moon[0], moon[1] + moonRadius + 13, "#eef0f2");
+  if (showDistance) drawDistance(earth, moon, position.distance, earthRadius, moonRadius);
 }
 
 function drawPhase(position) {
@@ -585,6 +613,13 @@ function setScale(enabled) {
   draw();
 }
 
+$("show-distance").setAttribute("aria-pressed", String(showDistance));
+$("show-distance").addEventListener("click", () => {
+  showDistance = !showDistance;
+  $("show-distance").setAttribute("aria-pressed", String(showDistance));
+  try { localStorage.setItem("supermoon-show-distance", showDistance ? "1" : "0"); } catch {}
+  draw();
+});
 $("diagram-view").addEventListener("click", () => setScale(false));
 $("true-view").addEventListener("click", () => setScale(true));
 $("extent").addEventListener("change", resetView);

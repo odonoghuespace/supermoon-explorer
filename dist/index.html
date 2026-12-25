@@ -7,7 +7,7 @@
   <meta name="description" content="Animate and compare supermoons and micromoons around Earth and around the Sun, from 1900 through 2100, or from AD 1 through 3000.">
   <title>Supermoon Explorer · 1900–2100</title>
   <link rel="stylesheet" href="style.css?v=5">
-  <script src="loader.js?v=6"></script>
+  <script src="loader.js?v=7"></script>
 </head>
 <body class="loading">
   <main class="shell">
@@ -56,6 +56,9 @@
           <div class="view-options" role="group" aria-label="Diagram scale">
             <button type="button" id="diagram-view" aria-pressed="true">Exaggerated</button>
             <button type="button" id="true-view" aria-pressed="false">True scale</button>
+          </div>
+          <div class="view-options" role="group" aria-label="Overlays">
+            <button type="button" id="show-distance" aria-pressed="false" title="Show the Earth–Moon distance on the animation">Earth–Moon distance</button>
           </div>
           <div class="true-controls" id="true-controls" hidden>
             <label for="extent">Frame</label>
