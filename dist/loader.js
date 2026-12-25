@@ -3,7 +3,7 @@
 // Loads the default 1900–2100 catalogue, or AD 1–3000 when the address ends in ?range=all,
 // then the app. Classic scripts keep the page working when opened straight from disk.
 (() => {
-  const version = "10";
+  const version = "11";
   const advanced = new URLSearchParams(location.search).get("range") === "all";
   window.SUPERMOON_ADVANCED = advanced;
   const files = [advanced ? "data/events-1-3000.js" : "data/events-1900-2100.js", "app.js", "comparison.js", "sizes.js"];

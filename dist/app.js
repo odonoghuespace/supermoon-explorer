@@ -405,7 +405,7 @@ let exaggeration = 0;
 const meanLunarDistance = 384400;
 function exaggerationFactors() {
   const t = viewMode === "true" ? exaggeration : 0;
-  return {t, orbit: (lock === "sun" ? 75 : 300) ** t, stretch: 1 + 4.5 * t};
+  return {t, orbit: (lock === "sun" ? 75 : 220) ** t, stretch: 1 + 4.5 * t};
 }
 
 // Heliocentric positions in km, in the same rotated ecliptic frame (with any exaggeration applied).
@@ -805,9 +805,12 @@ function drawTrueScale(position, width, height) {
   const power = 10 ** Math.floor(Math.log10(maxScale));
   const units = (maxScale >= 5 * power ? 5 : maxScale >= 2 * power ? 2 : 1) * power;
   const first = [20, height - 13], last = [20 + units * viewScale, height - 13];
-  segment(ctx, first, last, "#c9d9ef");
-  for (const [x, y] of [first, last]) segment(ctx, [x, y - 3], [x, y + 3], "#c9d9ef");
-  diagramLabel(formatSpan(units), (first[0] + last[0]) / 2, first[1] - 10, "#c9d9ef");
+  // A scale bar only means something at true scale.
+  if (!exaggerated) {
+    segment(ctx, first, last, "#c9d9ef");
+    for (const [x, y] of [first, last]) segment(ctx, [x, y - 3], [x, y + 3], "#c9d9ef");
+    diagramLabel(formatSpan(units), (first[0] + last[0]) / 2, first[1] - 10, "#c9d9ef");
+  }
   $("zoom-level").textContent = formatSpan(width / viewScale);
   $("zoom-out").disabled = viewScale <= low * 1.0001;
   $("zoom-in").disabled = viewScale >= high * .9999;
