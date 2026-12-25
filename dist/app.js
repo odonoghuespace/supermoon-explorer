@@ -398,10 +398,23 @@ function sample(offset) {
   };
 }
 
-// Heliocentric positions in km, in the same rotated ecliptic frame.
+// True-scale exaggeration, 0 (true) to 1. It enlarges the Moon's orbit relative to Earth's distance from the
+// Sun (by moving the Sun in, or, when following the Sun, by enlarging the Moon's orbit), stretches the Moon's
+// distance about its mean, and sets a minimum on-screen size for the bodies.
+let exaggeration = 0;
+const meanLunarDistance = 384400;
+function exaggerationFactors() {
+  const t = viewMode === "true" ? exaggeration : 0;
+  return {t, orbit: (lock === "sun" ? 75 : 300) ** t, stretch: 1 + 4.5 * t};
+}
+
+// Heliocentric positions in km, in the same rotated ecliptic frame (with any exaggeration applied).
 function world(state) {
-  const earth = [-state.sunRange * Math.cos(state.sunGeo), -state.sunRange * Math.sin(state.sunGeo)];
-  const reach = state.dist * Math.cos(state.lat);
+  const {orbit: factor, stretch} = exaggerationFactors();
+  const sunRange = lock === "sun" ? state.sunRange : state.sunRange / factor;
+  const distance = (meanLunarDistance + (state.dist - meanLunarDistance) * stretch) * (lock === "sun" ? factor : 1);
+  const earth = [-sunRange * Math.cos(state.sunGeo), -sunRange * Math.sin(state.sunGeo)];
+  const reach = distance * Math.cos(state.lat);
   const moon = [earth[0] + reach * Math.cos(state.moonGeo), earth[1] + reach * Math.sin(state.moonGeo)];
   const bary = [earth[0] + (moon[0] - earth[0]) * moonMassFraction, earth[1] + (moon[1] - earth[1]) * moonMassFraction];
   return {sun: [0, 0], earth, moon, bary};
@@ -521,8 +534,7 @@ function paintSphere(painter, name, cx, cy, radius, matrix, sunAngle) {
     painter.fill();
     return;
   }
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const size = Math.max(8, Math.min(360, Math.round(radius * 2 * dpr)));
+  const size = Math.max(8, Math.min(480, Math.round(radius * 2 * pixelRatio())));
   const grid = sphereGrid(size);
   if (sphereCanvas.width !== size) sphereCanvas.width = sphereCanvas.height = size;
   const image = spherePen.createImageData(size, size), out = image.data;
@@ -624,7 +636,8 @@ function drawDistance(earth, moon, distance, earthRadius, moonRadius, gap = 12) 
 }
 
 // A polyline split at the current time: travelled part brighter, the rest faint.
-function drawTrail(points, project, rgb, width = 1.25) {
+// fade scales both parts' opacity (the Moon's track is drawn at a quarter strength).
+function drawTrail(points, project, rgb, width = 1.25, fade = 1) {
   for (const past of [false, true]) {
     ctx.beginPath();
     let started = false;
@@ -638,7 +651,7 @@ function drawTrail(points, project, rgb, width = 1.25) {
     const state = past && started ? sample(time) : null;
     if (state) ctx.lineTo(...project({offset: time, state}));
     ctx.lineWidth = width;
-    ctx.strokeStyle = `rgba(${rgb},${past ? .85 : .3})`;
+    ctx.strokeStyle = `rgba(${rgb},${(past ? .85 : .3) * fade})`;
     ctx.stroke();
   }
   ctx.lineWidth = 1;
@@ -697,6 +710,16 @@ function drawTrueScale(position, width, height) {
   const [low, high] = scaleLimits(width, height);
   viewScale = Math.min(high, Math.max(low, viewScale));
   const now = world(state);
+  const {t: exaggerated, orbit: factor} = exaggerationFactors();
+  const lunarOnScreen = Math.hypot(now.moon[0] - now.earth[0], now.moon[1] - now.earth[1]) * viewScale;
+  // Drawn radii: true size, or a minimum that grows with the exaggeration slider.
+  // Following the Sun, Earth and the Moon sit close together, so their minimum sizes are halved.
+  const small = lock === "sun" ? .45 : 1;
+  const drawnRadius = {
+    sun: Math.max(radii.sun * viewScale / (lock === "sun" ? 1 : factor), exaggerated * Math.min(34, width * .071)),
+    earth: Math.max(radii.earth * viewScale, exaggerated * small * Math.min(26, width * .048)),
+    moon: Math.max(radii.moon * viewScale, exaggerated * small * Math.min(15, width * .031) * meanLunarDistance / state.dist),
+  };
   const camera = [now[lock][0] + panX, now[lock][1] + panY];
   const toScreen = ([x, y]) => [width / 2 + (x - camera[0]) * viewScale, height / 2 - (y - camera[1]) * viewScale];
   // Paths are drawn in the followed body's frame, anchored at its position now.
@@ -707,13 +730,13 @@ function drawTrueScale(position, width, height) {
   const visible = ([x, y], margin = 0) => x >= margin && x <= width - margin && y >= margin && y <= height - margin;
   const points = trail();
   for (const [body, rgb] of [["sun", "255,202,125"], ["earth", "111,168,232"], ["moon", "214,219,228"]]) {
-    if (body !== lock) drawTrail(points, point => relative(point, body), rgb);
+    if (body !== lock) drawTrail(points, point => relative(point, body), rgb, 1.25, body === "moon" ? moonTrackFade : 1);
   }
   // Following the Moon, the full-Moon marks show where Earth was instead.
   drawFullMoonMarks(point => relative(point, lock === "moon" ? "earth" : "moon"));
   // Perigee and apogee of the selected event, once the Moon's orbit is big enough on screen to show them.
   for (const [name, offset, color] of [["Perigee", current.periDay, "#ffcb86"], ["Apogee", current.apoDay, "#b6c8e4"]]) {
-    if (offset < windowStart || offset > windowEnd || lock === "moon" || state.dist * viewScale < 45) continue;
+    if (offset < windowStart || offset > windowEnd || lock === "moon" || lunarOnScreen < 45) continue;
     const apsis = sample(offset);
     if (!apsis) continue;
     const point = relative({offset, state: apsis}, "moon");
@@ -721,7 +744,9 @@ function drawTrueScale(position, width, height) {
     circle(ctx, ...point, 3);
     ctx.fillStyle = color;
     ctx.fill();
-    diagramLabel(name, point[0], point[1] - 14, color);
+    const moonNow = toScreen(now.moon);
+    const onMoon = Math.hypot(point[0] - moonNow[0], point[1] - moonNow[1]) < drawnRadius.moon + 20;
+    diagramLabel(name, point[0], point[1] - 14 - (onMoon ? drawnRadius.moon + 6 : 0), color);
   }
 
   const screen = {sun: toScreen(now.sun), earth: toScreen(now.earth), moon: toScreen(now.moon), bary: toScreen(now.bary)};
@@ -736,7 +761,7 @@ function drawTrueScale(position, width, height) {
     const tip = [origin[0] + reach * ux, origin[1] + reach * uy];
     segment(ctx, tip, [tip[0] - 8 * ux + 4 * uy, tip[1] - 8 * uy - 4 * ux], "#ffcb86");
     segment(ctx, tip, [tip[0] - 8 * ux - 4 * uy, tip[1] - 8 * uy + 4 * ux], "#ffcb86");
-    diagramLabel("Sun direction", tip[0], tip[1] - 16, "#ffcb86");
+    diagramLabel("Sun direction", tip[0], tip[1] + 17, "#ffcb86");
   } else {
     segment(ctx, screen.sun, screen.earth, "#ffca7d55", [7, 6]);
   }
@@ -744,7 +769,7 @@ function drawTrueScale(position, width, height) {
   const merged = Math.hypot(screen.earth[0] - screen.moon[0], screen.earth[1] - screen.moon[1]) < 14;
   const toEarth = Math.atan2(-(screen.earth[1] - screen.moon[1]), screen.earth[0] - screen.moon[0]);
   for (const [name, color] of [["sun", "#ffd095"], ["earth", "#c9d9ef"], ["moon", "#eef0f2"]]) {
-    const point = screen[name], radius = radii[name] * viewScale;
+    const point = screen[name], radius = drawnRadius[name];
     if (!visible(point, -radius)) continue;
     if (name === "sun") globe(ctx, "sun", ...point, Math.max(radius, 3));
     else paintSphere(ctx, name, ...point, radius, name === "earth" ? earthMatrix(state.ms) : moonMatrix(toEarth), sunAngle);
@@ -757,15 +782,23 @@ function drawTrueScale(position, width, height) {
     const caption = name === "sun" ? "Sun" : name === "earth" ? (merged ? "Earth and Moon" : "Earth")
       : !replayOn && sameInstant(time, 0) ? "Full Moon" : "Moon";
     const crowded = name === "sun" && Math.hypot(point[0] - screen.earth[0], point[1] - screen.earth[1]) < 70;
+    const gap = Math.hypot(screen.moon[0] - screen.earth[0], screen.moon[1] - screen.earth[1]);
+    if (!merged && gap < 90 && name !== "sun") {
+      // Earth and Moon close together: label each on the side away from the other.
+      const ux = (screen.moon[0] - screen.earth[0]) / gap, uy = (screen.moon[1] - screen.earth[1]) / gap;
+      const sign = name === "moon" ? 1 : -1, reach = Math.max(radius, 4) + 16;
+      diagramLabel(caption, point[0] + sign * ux * (reach + 14), point[1] + sign * uy * reach, color);
+      continue;
+    }
     diagramLabel(caption, point[0], crowded ? point[1] - Math.max(radius, 4) - 13 : point[1] + Math.max(radius, 4) + 13, color);
   }
-  if (lock === "bary" && radii.earth * viewScale > 4) {
+  if (lock === "bary" && drawnRadius.earth > 4) {
     const [x, y] = screen.bary;
     segment(ctx, [x - 6, y], [x + 6, y], "#9fd8c4");
     segment(ctx, [x, y - 6], [x, y + 6], "#9fd8c4");
   }
   if (showDistance && visible(screen.earth, -20)) {
-    drawDistance(screen.earth, screen.moon, state.dist, radii.earth * viewScale, radii.moon * viewScale, 28);
+    drawDistance(screen.earth, screen.moon, state.dist, drawnRadius.earth, drawnRadius.moon, 28);
   }
 
   const maxScale = Math.min(width * .24, 135) / viewScale;
@@ -778,7 +811,10 @@ function drawTrueScale(position, width, height) {
   $("zoom-level").textContent = formatSpan(width / viewScale);
   $("zoom-out").disabled = viewScale <= low * 1.0001;
   $("zoom-in").disabled = viewScale >= high * .9999;
-  const caption = `True scale · Following the ${lockName[lock] === "Sun" ? "Sun" : lockName[lock]}, paths drawn relative to it · Scroll or pinch to zoom, drag to pan`;
+  const caption = exaggerated
+    ? `Exaggerated ×${Math.round(factor)}: ${lock === "sun" ? "the Moon’s orbit is enlarged" : "the Sun is drawn closer"}, the orbit is stretched and the bodies are enlarged · Following the ${lockName[lock]}`
+    : `True scale · Following the ${lockName[lock]}, paths drawn relative to it · Scroll or pinch to zoom, drag to pan`;
+  $("exaggeration-level").textContent = exaggerated ? `×${Math.round(factor)}` : "True";
   if ($("true-caption").textContent !== caption) $("true-caption").textContent = caption;
 }
 
@@ -878,6 +914,7 @@ function drawEarthFixed(position, width, height) {
 }
 
 const moonEnlargement = 75;
+const moonTrackFade = .25;
 
 // Sun fixed, exaggerated: Earth on its orbit with the Moon's orbit enlarged around it.
 function drawSunFixed(position, width, height) {
@@ -919,7 +956,7 @@ function drawSunFixed(position, width, height) {
   }
   const points = trail();
   drawTrail(points, ({state}) => earthAt(state), "111,168,232", 1.5);
-  drawTrail(points, ({state, offset}) => moonAt(state, offset), "214,219,228");
+  drawTrail(points, ({state, offset}) => moonAt(state, offset), "214,219,228", 1.25, moonTrackFade);
   drawFullMoonMarks(({state, offset}) => moonAt(state, offset));
 
   const sunRadius = Math.min(26, width * .05), earthRadius = Math.min(12, width * .024);
@@ -959,10 +996,25 @@ function setCaption(text) {
   if ($("diagram-caption").textContent !== text) $("diagram-caption").textContent = text;
 }
 
+// Pixel ratio for drawing: the screen's, or higher while a PNG is being exported.
+let exportRatio = 0;
+const pixelRatio = () => exportRatio || Math.min(2, window.devicePixelRatio || 1);
+const author = "Dr James O’Donoghue";
+
+function signature(painter, width, height, top = false) {
+  painter.save();
+  painter.font = `500 ${width < 460 ? 10 : 11}px system-ui`;
+  painter.textAlign = "right";
+  painter.textBaseline = top ? "top" : "bottom";
+  painter.fillStyle = "rgba(201, 217, 239, .4)";
+  painter.fillText(author, width - 10, top ? 7 : height - 6);
+  painter.restore();
+}
+
 function drawOrbit(position) {
   const width = orbit.clientWidth, height = orbit.clientHeight;
   if (!width || !height) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = pixelRatio();
   if (orbit.width !== Math.round(width * dpr) || orbit.height !== Math.round(height * dpr)) {
     orbit.width = Math.round(width * dpr);
     orbit.height = Math.round(height * dpr);
@@ -976,6 +1028,7 @@ function drawOrbit(position) {
   if (viewMode === "true") drawTrueScale(position, width, height);
   else if (viewMode === "sun") drawSunFixed(position, width, height);
   else drawEarthFixed(position, width, height);
+  signature(ctx, width, height);
 }
 
 function drawPhase(position) {
@@ -1122,10 +1175,9 @@ function setView(mode) {
   draw();
 }
 
-$("show-distance").setAttribute("aria-pressed", String(showDistance));
-$("show-distance").addEventListener("click", () => {
-  showDistance = !showDistance;
-  $("show-distance").setAttribute("aria-pressed", String(showDistance));
+$("show-distance").checked = showDistance;
+$("show-distance").addEventListener("change", () => {
+  showDistance = $("show-distance").checked;
   try { localStorage.setItem("supermoon-show-distance", showDistance ? "1" : "0"); } catch {}
   draw();
 });
@@ -1138,6 +1190,22 @@ $("lock").addEventListener("change", () => {
   draw();
 });
 $("reset-view").addEventListener("click", resetView);
+$("exaggeration").addEventListener("input", () => {
+  exaggeration = Number($("exaggeration").value) / 100;
+  draw();
+});
+$("save-orbit").addEventListener("click", () => {
+  const moment = new Date(current.epoch * minute + time * day);
+  const viewName = {earth: "Earth fixed", sun: "Sun fixed", true: exaggeration ? "True scale, exaggerated" : "True scale"}[viewMode];
+  exportRatio = 3;
+  draw();
+  savePNG(orbit, orbit.clientWidth, orbit.clientHeight, [
+    `${typeName[typeOfEvent(current)]} · ${dateOnly.format(current.date)} · full Moon ${km.format(current.distance)} km from Earth`,
+    `Shown: ${dateOnly.format(moment)} ${clockTime.format(moment)} UT · Earth–Moon ${km.format(motion().distance)} km · ${viewName}`,
+  ], `supermoon-explorer-${current.date.toISOString().slice(0, 10)}-${viewMode}.png`);
+  exportRatio = 0;
+  draw();
+});
 $("zoom-in").addEventListener("click", () => zoomAt(2, orbit.clientWidth / 2, orbit.clientHeight / 2));
 $("zoom-out").addEventListener("click", () => zoomAt(.5, orbit.clientWidth / 2, orbit.clientHeight / 2));
 orbit.addEventListener("wheel", event => {
@@ -1245,6 +1313,50 @@ $("range-all").addEventListener("click", () => {
 $("range-dialog").addEventListener("close", () => {
   if ($("range-dialog").returnValue === "load") location.search = "?range=all";
 });
+// Save a canvas as a PNG with a caption strip: details on the left, the author and the site on the right.
+function savePNG(source, width, height, lines, filename) {
+  const ratio = source.width / width, narrow = width < 640, strip = narrow ? 92 : 52;
+  const out = document.createElement("canvas");
+  out.width = Math.round(width * ratio);
+  out.height = Math.round((height + strip) * ratio);
+  const pen = out.getContext("2d");
+  pen.scale(ratio, ratio);
+  pen.fillStyle = "#0c1018";
+  pen.fillRect(0, 0, width, height + strip);
+  pen.drawImage(source, 0, 0, width, height);
+  pen.fillStyle = "#293343";
+  pen.fillRect(0, height, width, 1);
+  pen.textBaseline = "middle";
+  const room = narrow ? width - 28 : width * .58;
+  // Shrink a line's font until it fits the space available.
+  const fit = (text, weight, size, x, y, space = room) => {
+    do pen.font = `${weight} ${size}px system-ui`; while (pen.measureText(text).width > space && --size > 8);
+    pen.fillText(text, x, y);
+  };
+  pen.fillStyle = "#f4f4f0";
+  fit(lines[0], 600, 13, 14, height + 17);
+  pen.fillStyle = "#aeb9ca";
+  fit(lines[1] || "", 400, 12, 14, height + 36);
+  // Wide images put the credit on the right; narrow ones stack it underneath.
+  pen.textAlign = narrow ? "left" : "right";
+  const [x, y] = narrow ? [14, height + 58] : [width - 14, height + 17];
+  const right = narrow ? room : width * .38;
+  pen.fillStyle = "#ffcb86";
+  fit(author, 600, 13, x, y, right);
+  pen.fillStyle = "#aeb9ca";
+  fit(narrow ? "odonoghuespace.github.io/supermoon-explorer" : "Supermoon Explorer · odonoghuespace.github.io/supermoon-explorer", 400, 12, x, y + 19, right);
+  out.toBlob(blob => {
+    if (!blob) return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+  }, "image/png");
+}
+
 new ResizeObserver(draw).observe(orbit);
 selectEvent(current);
 applyFilters(false);

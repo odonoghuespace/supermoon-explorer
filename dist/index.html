@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0c1018">
   <meta name="description" content="Animate and compare supermoons and micromoons around Earth and around the Sun, from 1900 through 2100, or from AD 1 through 3000.">
   <title>Supermoon Explorer · 1900–2100</title>
-  <link rel="stylesheet" href="style.css?v=8">
-  <script src="loader.js?v=8"></script>
+  <link rel="stylesheet" href="style.css?v=10">
+  <script src="loader.js?v=10"></script>
 </head>
 <body class="loading">
   <main class="shell">
@@ -59,9 +59,10 @@
             <button type="button" id="view-sun" aria-pressed="false" title="Sun at the centre; Earth on its orbit with an enlarged lunar orbit">Sun fixed</button>
             <button type="button" id="view-true" aria-pressed="false" title="Real sizes and distances, with a camera you can zoom and pan">True scale</button>
           </div>
-          <div class="view-options" role="group" aria-label="Overlays">
-            <button type="button" id="show-distance" aria-pressed="false" title="Show the Earth–Moon distance on the animation">Earth–Moon distance</button>
-          </div>
+          <label class="overlay-toggle" title="Draws a labelled measuring line from Earth to the Moon, in kilometres, that updates as the animation plays">
+            <input type="checkbox" id="show-distance"> Show Earth–Moon distance (km)
+          </label>
+          <button type="button" id="save-orbit" class="save-png" title="Download the current animation frame as a PNG image">Save PNG</button>
           <div class="true-controls" id="true-controls" hidden>
             <label for="lock">Follow</label>
             <select id="lock">
@@ -74,6 +75,12 @@
             <output id="zoom-level" aria-label="Width of the view" title="Width of the view"></output>
             <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
             <button id="reset-view" type="button" title="Centre on the followed body at its default zoom (or double-click the view)">Reset</button>
+            <span class="exaggeration">
+              <label for="exaggeration">True</label>
+              <input type="range" id="exaggeration" min="0" max="100" step="1" value="0" aria-label="Exaggeration, from true scale to exaggerated" title="Slide from true scale toward an exaggerated diagram">
+              <label for="exaggeration">Exaggerated</label>
+              <output id="exaggeration-level" for="exaggeration">True</output>
+            </span>
           </div>
         </div>
         <figure class="diagram">
@@ -172,6 +179,7 @@
           <select id="size-a"></select>
           <label for="size-b">Right</label>
           <select id="size-b"></select>
+          <button type="button" id="save-sizes" class="save-png" title="Download this comparison as a PNG image">Save PNG</button>
         </div>
       </header>
       <canvas id="size-canvas" role="img"></canvas>
@@ -258,7 +266,7 @@
       <div class="method-body">
         <p>The Moon is full when it lies opposite the Sun in our sky. <strong>Perigee</strong> is the closest point of its oval orbit, and <strong>apogee</strong> is the farthest. When full phase falls near perigee, the smaller distance gives the Moon a larger apparent diameter.</p>
         <p>Here a supermoon is a full Moon in the closest 10% of the distance range between its bracketing perigee and apogee. A micromoon is in the farthest 10%. The cutoffs vary by orbit. The rankings use centre-to-centre distance at full phase, from nearest for supermoons and from farthest for micromoons.</p>
-        <p><strong>Earth fixed</strong> enlarges the bodies and stretches the oval. <strong>Sun fixed</strong> keeps the Sun at the centre and enlarges the Moon’s orbit about 75 times, which makes the Moon’s path loop; at true scale the Moon’s path around the Sun never loops. <strong>True scale</strong> uses the same kilometres per pixel for sizes and distances in a projection onto the ecliptic. It follows Earth, the Moon, the Sun or the Earth–Moon barycentre; scroll or pinch to zoom from a close-up of the Moon out to Earth’s whole orbit, and drag to pan. Bodies smaller than a pixel are marked with a crosshair. Most full moons pass above or below Earth’s shadow.</p>
+        <p><strong>Earth fixed</strong> enlarges the bodies and stretches the oval. <strong>Sun fixed</strong> keeps the Sun at the centre and enlarges the Moon’s orbit about 75 times, which makes the Moon’s path loop; at true scale the Moon’s path around the Sun never loops. <strong>True scale</strong> uses the same kilometres per pixel for sizes and distances in a projection onto the ecliptic. It follows Earth, the Moon, the Sun or the Earth–Moon barycentre; scroll or pinch to zoom from a close-up of the Moon out to Earth’s whole orbit, and drag to pan. Its slider runs from true scale to exaggerated: up to 300 times closer Sun (or, following the Sun, a 75-times larger lunar orbit), a stretched lunar orbit and enlarged bodies, so you can pick a balance between accuracy and visibility. <strong>Save PNG</strong> downloads the current frame with a caption. Bodies smaller than a pixel are marked with a crosshair. Most full moons pass above or below Earth’s shadow.</p>
         <p>Earth and the Moon are drawn as seen from above the ecliptic. Earth’s north pole is tipped 23.4° and it turns once a sidereal day, set by Greenwich sidereal time; the Moon keeps its near side toward Earth. <strong>Replay orbits</strong> plays from a chosen number of full moons before the selected one to a number after, joining each month’s daily positions, so you can watch the Sun’s direction swing round the Moon’s orbit and the full moons close in on perigee.</p>
         <p><strong>Size in the sky</strong> compares apparent diameters from Earth’s centre, which scale as one over distance; brightness scales as one over distance squared. Averages use every full Moon in the loaded range.</p>
         <p>The Earth-around-Sun comparison plots Earth’s heliocentric position in the ecliptic of date at full phase. In the Moon-around-Earth comparison, supermoons are placed by their angular offset from perigee and micromoons by their offset from apogee. The shared lunar oval is schematic.</p>

@@ -236,3 +236,12 @@ button:disabled, input:disabled { opacity: .5; cursor: not-allowed; }
   #size-canvas { height: 240px; }
 }
 #replay { border-color: #825c39; color: var(--accent); font-weight: 600; }
+/* v10: overlay checkbox, export buttons, exaggeration slider */
+.overlay-toggle { display: inline-flex; align-items: center; gap: .4rem; color: var(--text); font-size: .85rem; cursor: pointer; padding: .2rem .55rem; min-height: 2rem; border: 1px solid var(--line); border-radius: .48rem; background: #192231; }
+.overlay-toggle:hover { border-color: #71809a; }
+.overlay-toggle input { accent-color: #9fd8c4; width: 1rem; height: 1rem; margin: 0; }
+.save-png { margin-left: auto; }
+.sizes-controls .save-png { margin-left: .4rem; min-height: 2rem; padding: .2rem .6rem; font-size: .85rem; }
+.exaggeration { display: inline-flex; align-items: center; gap: .35rem; margin-left: .4rem; }
+.exaggeration input { width: 7.5rem; accent-color: var(--accent); }
+.exaggeration output { min-width: 2.6rem; font: .8rem var(--mono); color: var(--accent); }

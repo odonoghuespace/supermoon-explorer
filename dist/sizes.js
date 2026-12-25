@@ -61,7 +61,7 @@
   function render() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = pixelRatio();
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
@@ -101,14 +101,26 @@
     pen.lineWidth = 1;
     pen.fillStyle = "#aeb9ca";
     pen.font = `${w < 520 ? 11 : 12.5}px system-ui`;
-    pen.fillText("Outlines overlaid", mx, h - 32);
+    if (w >= 560) pen.fillText("Outlines overlaid", mx, h - 32);
     const wider = b.distance / a.distance - 1, brighter = (b.distance / a.distance) ** 2 - 1;
     const sameSize = Math.abs(wider) < .0005;
     $("size-summary").textContent = sameSize ? "These two look the same size."
       : `${a.title} looks ${Math.abs(wider * 100).toFixed(1)}% ${wider > 0 ? "wider" : "narrower"} and about ${Math.abs(brighter * 100).toFixed(0)}% ${brighter > 0 ? "brighter" : "dimmer"} than ${b.title.charAt(0).toLowerCase() + b.title.slice(1)}.`;
+    signature(pen, w, h, true);
     canvas.setAttribute("aria-label", `${a.title}, ${km.format(a.distance)} km, beside ${b.title}, ${km.format(b.distance)} km, drawn at true relative size.`);
   }
 
+  $("save-sizes").addEventListener("click", () => {
+    const a = resolve(left.value), b = resolve(right.value);
+    exportRatio = 3;
+    render();
+    savePNG(canvas, canvas.clientWidth, canvas.clientHeight, [
+      `${a.title} (${km.format(a.distance)} km) beside ${b.title.charAt(0).toLowerCase() + b.title.slice(1)} (${km.format(b.distance)} km)`,
+      $("size-summary").textContent,
+    ], "supermoon-explorer-size-comparison.png");
+    exportRatio = 0;
+    render();
+  });
   left.addEventListener("change", render);
   right.addEventListener("change", render);
   window.addEventListener("lunar-event-change", () => { fillOptions(); render(); });
